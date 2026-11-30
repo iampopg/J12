@@ -90,6 +90,12 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
   const [folderFilter, setFolderFilter] = useState<FolderFilter>("all");
   const [activeEvidenceId, setActiveEvidenceId] = useState<string | null>(null);
   const [showEvidenceDropdown, setShowEvidenceDropdown] = useState(false);
+  const [focusEntityEmail, setFocusEntityEmail] = useState<string | null>(null);
+
+  const handleNavigateToEntity = (email?: string) => {
+    if (email) setFocusEntityEmail(email);
+    setView("entities");
+  };
 
   const [showDeleteCase, setShowDeleteCase] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
@@ -102,7 +108,7 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [c, ev, dash] = await Promise.all([
+      const [c, ev, dash, notes] = await Promise.all([
         invoke<Case>("case_get", { input: { case_id: caseId } }),
         invoke<Evidence[]>("evidence_list", { input: { case_id: caseId } }),
         invoke<Dashboard>("dashboard", {
@@ -111,10 +117,12 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
             evidence_id: activeEvidenceId || undefined,
           },
         }),
+        invoke<any[]>("case_notes_list", { input: { case_id: caseId } }).catch(() => []),
       ]);
       setCaseData(c);
       setEvidence(ev);
       setDashboard(dash);
+      setNotesCount((notes || []).length);
       if (ev.length === 0 && !localStorage.getItem(`last_view_${caseId}`)) {
         setView("evidence");
       }
@@ -175,6 +183,42 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
       loadAll();
     }
   }, [pipelineStep, loadAll]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowExportModal(false);
+        setShowDeleteCase(false);
+        setShowEvidenceDropdown(false);
+        return;
+      }
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      if (key === "k") {
+        e.preventDefault();
+        setView("search");
+      } else if (key === "b") {
+        e.preventDefault();
+        setSidebarCollapsed(!sidebarCollapsed);
+      } else if (key === "1") {
+        e.preventDefault();
+        setView("dashboard");
+      } else if (key === "2") {
+        e.preventDefault();
+        setView("evidence");
+      } else if (key === "3") {
+        e.preventDefault();
+        setFolderFilter("all");
+        setView("emails");
+      } else if (key === "4" && hasDone) {
+        e.preventDefault();
+        setView("graph");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarCollapsed, hasDone]);
 
   const emailCounts = {
     sent: dashboard?.sent_count || 0,
@@ -250,15 +294,15 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
           {view === "evidence" && (
             <EvidenceView evidence={evidence} caseId={caseId} onRefresh={loadAll} onViewEmails={(evId) => { setActiveEvidenceId(evId); setFolderFilter("all"); setView("emails"); }} />
           )}
-          {view === "emails" && <EmailListView caseId={caseId} filter={folderFilter} evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={() => setView("entities")} />}
-          {view === "sent" && <EmailListView caseId={caseId} filter="sent" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={() => setView("entities")} />}
-          {view === "inbox" && <EmailListView caseId={caseId} filter="inbox" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={() => setView("entities")} />}
-          {view === "drafts" && <EmailListView caseId={caseId} filter="drafts" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={() => setView("entities")} />}
-          {view === "soft_deleted" && <EmailListView caseId={caseId} filter="soft_deleted" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={() => setView("entities")} />}
-          {view === "spam" && <EmailListView caseId={caseId} filter="spam" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={() => setView("entities")} />}
-          {view === "other" && <EmailListView caseId={caseId} filter="other" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={() => setView("entities")} />}
-          {view === "search" && <SearchView caseId={caseId} evidenceFilter={activeEvidenceId} onViewEntity={() => setView("entities")} />}
-          {view === "entities" && <EntityDiveView caseId={caseId} evidenceFilter={activeEvidenceId} />}
+          {view === "emails" && <EmailListView caseId={caseId} filter={folderFilter} evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={handleNavigateToEntity} />}
+          {view === "sent" && <EmailListView caseId={caseId} filter="sent" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={handleNavigateToEntity} />}
+          {view === "inbox" && <EmailListView caseId={caseId} filter="inbox" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={handleNavigateToEntity} />}
+          {view === "drafts" && <EmailListView caseId={caseId} filter="drafts" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={handleNavigateToEntity} />}
+          {view === "soft_deleted" && <EmailListView caseId={caseId} filter="soft_deleted" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={handleNavigateToEntity} />}
+          {view === "spam" && <EmailListView caseId={caseId} filter="spam" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={handleNavigateToEntity} />}
+          {view === "other" && <EmailListView caseId={caseId} filter="other" evidenceFilter={activeEvidenceId} onEvidenceFilterChange={setActiveEvidenceId} onViewEntity={handleNavigateToEntity} />}
+          {view === "search" && <SearchView caseId={caseId} evidenceFilter={activeEvidenceId} onViewEntity={handleNavigateToEntity} />}
+          {view === "entities" && <EntityDiveView caseId={caseId} evidenceFilter={activeEvidenceId} initialEmail={focusEntityEmail} />}
           {view === "timeline" && <TimelineView caseId={caseId} evidenceFilter={activeEvidenceId} />}
           {view === "graph" && <GraphView caseId={caseId} evidenceFilter={activeEvidenceId} />}
           {view === "findings" && <FindingsView caseId={caseId} evidenceFilter={activeEvidenceId} onGoToEvidence={() => setView("evidence")} />}
@@ -267,8 +311,8 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
           {view === "target" && <TargetProfileView caseId={caseId} caseData={caseData} evidenceFilter={activeEvidenceId} />}
           {view === "custody" && <CustodyView evidence={evidence} caseId={caseId} />}
           {view === "notes" && <NotesView caseId={caseId} onNotesCountChange={setNotesCount} />}
-          {view === "case_manage" && <CaseManageView caseData={caseData} caseId={caseId} onUpdate={loadAll} onBack={() => setView("dashboard")} />}
-          {view === "report" && <ReportView caseId={caseId} caseData={caseData} />}
+          {view === "case_manage" && <CaseManageView caseData={caseData} caseId={caseId} onUpdate={loadAll} onBack={() => setView("dashboard")} onDeleted={onBack} />}
+          {view === "report" && <ReportView caseId={caseId} caseData={caseData} evidenceFilter={activeEvidenceId} />}
           {view === "ai_setup" && <AISetupPage caseId={caseId} onAIEnabled={() => {}} onAIConfigured={() => {}} />}
           {view === "integrity" && <IntegrityView caseId={caseId} />}
           {view === "locker" && <EvidenceLockerView caseId={caseId} evidenceFilter={activeEvidenceId} onNavigate={(v) => setView(v as View)} />}

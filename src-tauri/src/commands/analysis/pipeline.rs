@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::AppState;
 use crate::analysis::{
-    analyze_headers, analyze_authentication, detect_spoofing,
+    analyze_headers, analyze_authentication, detect_spoofing, detect_bec_and_content_threats,
     analyze_attachment_metadata, generate_findings, calculate_risk_score, NewFinding
 };
 use crate::db::{generate_id, parse_dt};
@@ -237,11 +237,33 @@ pub async fn run_analysis(state: State<'_, AppState>, input: Value) -> Result<u3
     let mut all_findings: Vec<NewFinding> = Vec::new();
     let mut email_risk_scores: Vec<(String, u8)> = Vec::new();
 
+    let protected_domain: Option<String> = {
+        let db = state.db.lock().await;
+        let target_em: Option<String> = db.conn.query_row(
+            "SELECT target_email FROM cases WHERE id = ?1",
+            [&case_id],
+            |r| r.get(0),
+        ).ok().flatten();
+        target_em
+            .and_then(|e| e.split('@').nth(1).map(|d| d.trim().to_lowercase()))
+            .filter(|d| !d.is_empty() && !["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com"].contains(&d.as_str()))
+    };
+
     for email in &emails {
-        let headers = analyze_headers(email.headers_raw.as_deref().unwrap_or(""));
+        let raw_hdr = email.headers_raw.as_deref().unwrap_or("");
+        let headers = analyze_headers(raw_hdr);
         let from_domain = email.from_addr.split('@').nth(1).unwrap_or("");
-        let auth = analyze_authentication(email.headers_raw.as_deref().unwrap_or(""), from_domain, None);
-        let spoof = detect_spoofing(&email.from_addr, email.from_display.as_deref(), email.headers_raw.as_deref().unwrap_or(""), &auth);
+        let auth = analyze_authentication(raw_hdr, from_domain, None);
+        let mut spoof = detect_spoofing(&email.from_addr, email.from_display.as_deref(), raw_hdr, &auth);
+        let content_threats = detect_bec_and_content_threats(
+            &email.from_addr,
+            email.from_display.as_deref(),
+            email.subject.as_deref(),
+            email.body_text.as_deref(),
+            raw_hdr,
+            protected_domain.as_deref(),
+        );
+        spoof.extend(content_threats);
 
         let email_atts = att_map.get(&email.id).cloned().unwrap_or_default();
         let att_threats: Vec<_> = email_atts.iter().map(|a| {

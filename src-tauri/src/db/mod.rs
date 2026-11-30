@@ -107,11 +107,12 @@ pub fn detect_format(filename: &str) -> String {
         .unwrap_or("");
     match ext {
         "eml" => return "eml".to_string(),
-        "mbox" => return "mbox".to_string(),
+        "mbox" | "mbx" => return "mbox".to_string(),
         "msg" => return "msg".to_string(),
         "pst" => return "pst".to_string(),
         "ost" => return "ost".to_string(),
         "emlx" => return "emlx".to_string(),
+        "zip" => return "zip".to_string(),
         "dat" => return "tnef".to_string(),
         _ => {}
     }

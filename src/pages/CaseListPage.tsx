@@ -22,6 +22,14 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
   const [cases, setCases] = useState<Case[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [createErr, setCreateErr] = useState<string | null>(null);
+  const [sysFolders, setSysFolders] = useState<{
+    documents?: string | null;
+    desktop?: string | null;
+    downloads?: string | null;
+    sep?: string;
+    platform?: string;
+  }>({});
   const [form, setForm] = useState({
     title: "",
     case_number: "",
@@ -43,7 +51,21 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
     } finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    invoke<any>("get_system_folders")
+      .then((res) => res && setSysFolders(res))
+      .catch(() => {});
+  }, []);
+
+  const buildPresetPath = (base: string | null | undefined, fallbackName: string, caseNum: string) => {
+    const sep = sysFolders.sep || (navigator.userAgent.includes("Windows") ? "\\" : "/");
+    const slug = caseNum.trim() || "CASE-" + Date.now().toString().slice(-4);
+    if (base) {
+      return `${base.replace(/[/\\]+$/, "")}${sep}J12_Cases${sep}${slug}`;
+    }
+    return `~/${fallbackName}/J12_Cases/${slug}`;
+  };
 
   const handleBrowseFolder = async () => {
     try {
@@ -83,8 +105,9 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
         working_dir: "" 
       });
       onSelectCase(newCase.id);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      setCreateErr(`Failed to create case: ${e}`);
     }
   };
 
@@ -125,6 +148,7 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
         {showCreate && (
           <div className="card" style={{ maxWidth: 640, marginBottom: 24 }}>
             <h3 style={{ fontSize: 16, fontWeight: 600, marginBottom: 20 }}>Create New Case</h3>
+            {createErr && <div className="login-error">{createErr}</div>}
             <form onSubmit={create}>
               <div className="field">
                 <label className="label">Case Title *</label>
@@ -159,7 +183,11 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
                 <div className="row gap-2 mb-2">
                   <input 
                     className="input" 
-                    placeholder="Enter or select path (e.g. /Users/username/Documents/J12_Cases/CASE-001)" 
+                    placeholder={
+                      sysFolders.documents
+                        ? `${sysFolders.documents}${sysFolders.sep || "/"}J12_Cases${sysFolders.sep || "/"}CASE-001`
+                        : "Select or enter case storage directory"
+                    } 
                     value={form.working_dir}
                     onChange={(e) => setForm({ ...form, working_dir: e.target.value })} 
                     style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }}
@@ -182,7 +210,7 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
                     type="button"
                     className="btn btn-ghost btn-sm"
                     style={{ padding: "2px 8px", fontSize: 11 }}
-                    onClick={() => setForm(f => ({ ...f, working_dir: `~/Documents/J12_Cases/${f.case_number || "CASE-" + Date.now().toString().slice(-4)}` }))}
+                    onClick={() => setForm(f => ({ ...f, working_dir: buildPresetPath(sysFolders.documents, "Documents", f.case_number) }))}
                   >
                     📁 Documents
                   </button>
@@ -190,7 +218,7 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
                     type="button"
                     className="btn btn-ghost btn-sm"
                     style={{ padding: "2px 8px", fontSize: 11 }}
-                    onClick={() => setForm(f => ({ ...f, working_dir: `~/Desktop/J12_Cases/${f.case_number || "CASE-" + Date.now().toString().slice(-4)}` }))}
+                    onClick={() => setForm(f => ({ ...f, working_dir: buildPresetPath(sysFolders.desktop, "Desktop", f.case_number) }))}
                   >
                     💻 Desktop
                   </button>
@@ -198,7 +226,7 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
                     type="button"
                     className="btn btn-ghost btn-sm"
                     style={{ padding: "2px 8px", fontSize: 11 }}
-                    onClick={() => setForm(f => ({ ...f, working_dir: `~/Downloads/J12_Cases/${f.case_number || "CASE-" + Date.now().toString().slice(-4)}` }))}
+                    onClick={() => setForm(f => ({ ...f, working_dir: buildPresetPath(sysFolders.downloads, "Downloads", f.case_number) }))}
                   >
                     📥 Downloads
                   </button>

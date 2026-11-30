@@ -166,9 +166,9 @@ export function DashboardThreatRadar({
                   padding: "10px 12px",
                   background: "var(--bg-3)",
                   borderRadius: "var(--r-xs)",
+                  border: "1px solid var(--border)",
                   borderLeft: "3px solid #ef4444",
                   cursor: "pointer",
-                  border: "1px solid var(--border)",
                 }}
                 onClick={() => onNavigate("findings")}
                 title="Click to view finding details"

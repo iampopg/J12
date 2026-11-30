@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useAcquisition } from "../../context/AcquisitionContext";
 import { Evidence } from "./types";
 import { ImapAcquisition } from "./ImapAcquisition";
+import { LocalClientScanner } from "./LocalClientScanner";
 
 interface Props {
   evidence: Evidence[];
@@ -29,17 +31,27 @@ export function EvidenceView({ evidence, caseId, onRefresh, onViewEmails }: Prop
 
   const handleUpload = async () => {
     try {
-      const selected = await invoke<string | null>("open_file_dialog");
-      if (!selected) return;
-      processFile(selected);
+      const selected = await invoke<string[]>("open_files_dialog");
+      if (!selected || selected.length === 0) return;
+      for (const filePath of selected) {
+        await processFile(filePath);
+      }
     } catch (e: any) { addLog("error", `Upload failed: ${e}`); }
   };
 
-  const processFile = async (path: string) => {
-    setUploading(true);
-    addLog("info", `Uploading: ${path}`);
+  const handleUploadFolder = async () => {
     try {
-      const ev = await invoke<any>("evidence_upload", { input: { case_id: caseId, file_path: path, source_description: null } });
+      const folder = await invoke<string | null>("open_folder_dialog");
+      if (!folder) return;
+      await processFile(folder, "Batch directory / mail bundle import");
+    } catch (e: any) { addLog("error", `Folder import failed: ${e}`); }
+  };
+
+  const processFile = async (path: string, sourceDesc?: string) => {
+    setUploading(true);
+    addLog("info", `Ingesting: ${path}`);
+    try {
+      const ev = await invoke<any>("evidence_upload", { input: { case_id: caseId, file_path: path, source_description: sourceDesc || null } });
       addLog("success", `Uploaded: ${ev.filename} (${ev.format}, ${(ev.size_bytes / 1024).toFixed(0)} KB)`);
       addLog("info", "Auto-parsing RFC message structures...");
       invoke("parse_evidence", { evidenceId: ev.id }).then(async (count: any) => {
@@ -59,8 +71,37 @@ export function EvidenceView({ evidence, caseId, onRefresh, onViewEmails }: Prop
   const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    addLog("info", "Please use the upload button to select files (browser security restricts drag-drop paths)");
   };
+
+  const processFileRef = useRef(processFile);
+  processFileRef.current = processFile;
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    try {
+      getCurrentWebview()
+        .onDragDropEvent((event) => {
+          if (event.payload.type === "over" || event.payload.type === "enter") {
+            setDragOver(true);
+          } else if (event.payload.type === "leave") {
+            setDragOver(false);
+          } else if (event.payload.type === "drop") {
+            setDragOver(false);
+            const paths = event.payload.paths || [];
+            for (const p of paths) {
+              processFileRef.current(p);
+            }
+          }
+        })
+        .then((fn) => {
+          unlisten = fn;
+        })
+        .catch(() => {});
+    } catch {}
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [caseId]);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -189,9 +230,9 @@ export function EvidenceView({ evidence, caseId, onRefresh, onViewEmails }: Prop
       <div className="card mb-4">
         <div className="row gap-2 mb-4" style={{ borderBottom: "1px solid var(--border)", paddingBottom: 0 }}>
           {[
-            { key: "file", label: "📁 File Import", desc: "EML, MBOX, PST, MSG", active: true },
-            { key: "server", label: "☁️ Mail Server", desc: "IMAP / POP3 / TLS Live", active: true },
-            { key: "client", label: "💻 Mail Client", desc: "Outlook, Apple Mail, Thunderbird", active: false },
+            { key: "file", label: "📁 Files, Folders & ZIP", desc: "EML, MBOX, PST, OST, MSG, ZIP", active: true },
+            { key: "server", label: "☁️ Mail Server", desc: "IMAP / POP3 / OAuth2 Live", active: true },
+            { key: "client", label: "💻 Mail Client", desc: "Outlook, Thunderbird, Apple Mail", active: true },
             { key: "imaging", label: "💾 Forensic Imaging", desc: "Disk, Device, E01", active: false },
           ].map(tab => (
             <button
@@ -222,11 +263,18 @@ export function EvidenceView({ evidence, caseId, onRefresh, onViewEmails }: Prop
               onDrop={handleDrop}
             >
               <div style={{ fontSize: 40, marginBottom: 12 }}>📧</div>
-              <h4 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Upload Email Files</h4>
-              <p className="muted mb-4" style={{ fontSize: 12 }}>Supports: EML, MBOX, PST, OST, MSG, EMLX</p>
-              <button className="btn btn-primary" onClick={handleUpload} disabled={uploading}>
-                {uploading ? "Uploading..." : "+ Select Files"}
-              </button>
+              <h4 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Drop Email Evidence Here or Browse</h4>
+              <p className="muted mb-4" style={{ fontSize: 12 }}>
+                Native multi-file, folder &amp; archive support: <strong>EML, MBOX, PST, OST, MSG, EMLX, ZIP (Google Takeout / Quarantine)</strong>
+              </p>
+              <div className="row gap-2" style={{ justifyContent: "center", flexWrap: "wrap" }}>
+                <button className="btn btn-primary" onClick={handleUpload} disabled={uploading}>
+                  {uploading ? "Ingesting..." : "+ Select File(s) or .ZIP"}
+                </button>
+                <button className="btn btn-ghost" onClick={handleUploadFolder} disabled={uploading}>
+                  📂 Import Folder of Emails
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -236,33 +284,10 @@ export function EvidenceView({ evidence, caseId, onRefresh, onViewEmails }: Prop
         )}
 
         {acqMethod === "client" && (
-          <div style={{ textAlign: "center", padding: "40px 20px" }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>💻</div>
-            <h4 style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Local Mail Client Extraction</h4>
-            <p className="muted mb-4" style={{ fontSize: 12 }}>
-              Auto-detect and extract from installed mail applications on this computer
-            </p>
-            <div className="row gap-2" style={{ justifyContent: "center", flexWrap: "wrap" }}>
-              <div className="card" style={{ padding: 16, minWidth: 180 }}>
-                <div style={{ fontSize: 24, marginBottom: 8 }}>📮</div>
-                <h5 style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Apple Mail</h5>
-                <p className="muted" style={{ fontSize: 11 }}>macOS native mail app</p>
-                <span className="badge badge-gray mt-2">Coming Soon</span>
-              </div>
-              <div className="card" style={{ padding: 16, minWidth: 180 }}>
-                <div style={{ fontSize: 24, marginBottom: 8 }}>🔷</div>
-                <h5 style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Outlook</h5>
-                <p className="muted" style={{ fontSize: 11 }}>Mac/Windows, OST/PST</p>
-                <span className="badge badge-gray mt-2">Coming Soon</span>
-              </div>
-              <div className="card" style={{ padding: 16, minWidth: 180 }}>
-                <div style={{ fontSize: 24, marginBottom: 8 }}>🦅</div>
-                <h5 style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Thunderbird</h5>
-                <p className="muted" style={{ fontSize: 11 }}>MBOX-based storage</p>
-                <span className="badge badge-gray mt-2">Coming Soon</span>
-              </div>
-            </div>
-          </div>
+          <LocalClientScanner
+            ingesting={uploading}
+            onIngestPath={(p, desc) => processFile(p, desc)}
+          />
         )}
 
         {acqMethod === "imaging" && (
@@ -302,7 +327,7 @@ export function EvidenceView({ evidence, caseId, onRefresh, onViewEmails }: Prop
               style={{ fontSize: 11 }}
               onClick={async () => {
                 try {
-                  await invoke("open_forensic_logs_folder", { case_id: caseId });
+                  await invoke("open_forensic_logs_folder", { input: { case_id: caseId } });
                 } catch (e) {
                   console.error("Failed to open log folder:", e);
                 }

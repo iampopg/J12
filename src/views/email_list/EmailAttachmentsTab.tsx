@@ -10,6 +10,7 @@ export function EmailAttachmentsTab({ emailId }: Props) {
   const [attachments, setAttachments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [zoomImage, setZoomImage] = useState<{ src: string; filename: string } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     invoke<any[]>("email_attachments", { input: { email_id: emailId } })
@@ -21,9 +22,11 @@ export function EmailAttachmentsTab({ emailId }: Props) {
   const exportSingle = async (attId: string) => {
     try {
       const path = await invoke<string>("export_attachment", { input: { attachment_id: attId } });
-      alert(`Exported to: ${path}`);
+      setToast(`📥 Exported to: ${path}`);
+      setTimeout(() => setToast(null), 3500);
     } catch (e) {
-      alert(`Export failed: ${e}`);
+      setToast(`❌ Export failed: ${e}`);
+      setTimeout(() => setToast(null), 3500);
     }
   };
 
@@ -42,6 +45,11 @@ export function EmailAttachmentsTab({ emailId }: Props) {
 
   return (
     <div>
+      {toast && (
+        <div style={{ marginBottom: 10, padding: "8px 12px", background: "var(--bg-3)", border: "1px solid var(--accent)", borderRadius: "var(--r-sm)", fontSize: 12, fontWeight: 600 }}>
+          {toast}
+        </div>
+      )}
       {/* Zoom Modal */}
       {zoomImage && (
         <div

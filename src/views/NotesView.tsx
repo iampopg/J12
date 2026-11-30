@@ -40,6 +40,13 @@ export function NotesView({ caseId, onNotesCountChange }: { caseId: string; onNo
   const [formAuthor, setFormAuthor] = useState(profile.fullName || "Lead Investigator");
   const [saving, setSaving] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3500);
+  };
 
   const loadNotes = useCallback(async () => {
     setLoading(true);
@@ -109,20 +116,27 @@ export function NotesView({ caseId, onNotesCountChange }: { caseId: string; onNo
       }
       setShowModal(false);
       loadNotes();
+      showToast(editingNote ? "✓ Note updated" : "✓ Case note saved");
     } catch (err: any) {
-      alert(`Error saving note: ${err}`);
+      showToast(`❌ Error saving note: ${err}`);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (noteId: string) => {
-    if (!confirm("Are you sure you want to delete this case note? This action is logged to the forensic audit trail.")) return;
+    if (confirmDeleteId !== noteId) {
+      setConfirmDeleteId(noteId);
+      setTimeout(() => setConfirmDeleteId((cur) => (cur === noteId ? null : cur)), 4000);
+      return;
+    }
     try {
       await invoke("case_note_delete", { noteId });
+      setConfirmDeleteId(null);
       loadNotes();
+      showToast("✓ Case note deleted");
     } catch (err: any) {
-      alert(`Error deleting note: ${err}`);
+      showToast(`❌ Error deleting note: ${err}`);
     }
   };
 
@@ -131,7 +145,7 @@ export function NotesView({ caseId, onNotesCountChange }: { caseId: string; onNo
       await invoke("case_note_toggle_pin", { noteId });
       loadNotes();
     } catch (err: any) {
-      alert(`Error toggling pin: ${err}`);
+      showToast(`❌ Error toggling pin: ${err}`);
     }
   };
 
@@ -177,6 +191,26 @@ export function NotesView({ caseId, onNotesCountChange }: { caseId: string; onNo
 
   return (
     <div>
+      {toastMsg && (
+        <div
+          className="card"
+          style={{
+            position: "fixed",
+            bottom: 24,
+            right: 24,
+            zIndex: 9999,
+            background: "#1e293b",
+            border: "1px solid var(--accent)",
+            color: "var(--text-0)",
+            padding: "10px 18px",
+            fontWeight: 600,
+            fontSize: 13,
+            boxShadow: "0 10px 25px rgba(0,0,0,0.5)",
+          }}
+        >
+          {toastMsg}
+        </div>
+      )}
       {/* Header */}
       <div className="row between mb-4">
         <div>
@@ -352,11 +386,11 @@ export function NotesView({ caseId, onNotesCountChange }: { caseId: string; onNo
                       Edit
                     </button>
                     <button
-                      className="btn btn-ghost btn-sm"
-                      style={{ padding: "2px 8px", fontSize: 11, color: "var(--danger)" }}
+                      className={`btn btn-sm ${confirmDeleteId === note.id ? "btn-danger" : "btn-ghost"}`}
+                      style={{ padding: "2px 8px", fontSize: 11, color: confirmDeleteId === note.id ? undefined : "var(--danger)" }}
                       onClick={() => handleDelete(note.id)}
                     >
-                      Delete
+                      {confirmDeleteId === note.id ? "Confirm Delete?" : "Delete"}
                     </button>
                   </div>
                 </div>

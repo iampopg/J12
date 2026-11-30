@@ -430,6 +430,6 @@ pub async fn generate_report_data(state: State<'_, AppState>, input: Value) -> R
         "chain_of_custody": custody_events,
         "custody_chain": custody_events,
         "generated_at": Utc::now().to_rfc3339(),
-        "tool_version": "J12 Email Forensic Suite v1.0.0 (Standards: NIST SP 800-86 / ISO/IEC 27037)",
+        "tool_version": "J12 Email Forensic Suite v0.2.0 (Standards: NIST SP 800-86 / ISO/IEC 27037)",
     }))
 }

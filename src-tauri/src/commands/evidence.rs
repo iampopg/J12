@@ -17,13 +17,19 @@ pub async fn evidence_upload(state: State<'_, AppState>, input: EvidenceUploadIn
     if !path.exists() { return Err(format!("File not found: {}", input.file_path)); }
     let meta = fs::metadata(&path).map_err(|e| e.to_string())?;
     let filename = path.file_name().and_then(|f| f.to_str()).unwrap_or("evidence").to_string();
-    let fmt = detect_format(&filename);
-    let sha256 = compute_sha256(&path).map_err(|e| e.to_string())?;
-    let sha512 = compute_sha512(&path).map_err(|e| e.to_string())?;
+    let (fmt, sha256, sha512, total_size) = if meta.is_dir() {
+        let (h256, h512, bytes) = super::client_discovery::compute_directory_hashes(&path)?;
+        ("folder".to_string(), h256, h512, bytes)
+    } else {
+        let fmt = detect_format(&filename);
+        let sha256 = compute_sha256(&path).map_err(|e| e.to_string())?;
+        let sha512 = compute_sha512(&path).map_err(|e| e.to_string())?;
+        (fmt, sha256, sha512, meta.len())
+    };
     let id = generate_id();
     let now = Utc::now();
     let acq_by = "Examiner".to_string();
-    let acq_mth = "file_upload".to_string();
+    let acq_mth = if meta.is_dir() { "folder_import".to_string() } else { "file_upload".to_string() };
     let desc = input.source_description.clone().unwrap_or_default();
 
     let db = state.db.lock().await;
@@ -31,7 +37,7 @@ pub async fn evidence_upload(state: State<'_, AppState>, input: EvidenceUploadIn
     db.conn.execute(
         "INSERT INTO evidence_items (id,case_id,filename,original_path,stored_path,format,sha256,sha512,size_bytes,source_description,acquired_by,acquired_at,acquisition_method,integrity_level,parse_status,message_count,deleted_recovered,created_at)
          VALUES (?1,?2,?3,?4,?4,?5,?6,?7,?8,?9,?10,?11,?12,'verified','pending',0,0,?11)",
-        rusqlite::params![id, input.case_id, filename, input.file_path, fmt, sha256, sha512, meta.len() as i64, desc, acq_by, now_str, acq_mth],
+        rusqlite::params![id, input.case_id, filename, input.file_path, fmt, sha256, sha512, total_size as i64, desc, acq_by, now_str, acq_mth],
     ).map_err(|e| e.to_string())?;
 
     let custody_id = generate_id();
@@ -52,7 +58,7 @@ pub async fn evidence_upload(state: State<'_, AppState>, input: EvidenceUploadIn
         id, case_id: input.case_id, filename,
         original_path: input.file_path.clone(),
         stored_path: input.file_path,
-        format: fmt, sha256, sha512: Some(sha512), size_bytes: meta.len(),
+        format: fmt, sha256, sha512: Some(sha512), size_bytes: total_size,
         source_description: input.source_description.clone().unwrap_or_default(),
         acquired_by: acq_by, acquired_at: now, acquisition_method: acq_mth,
         integrity_level: "verified".to_string(), parse_status: "pending".to_string(),
@@ -94,23 +100,25 @@ pub async fn evidence_list(state: State<'_, AppState>, input: EmptyInput) -> Res
 }
 
 #[tauri::command]
-pub async fn open_forensic_logs_folder(input: Value) -> Result<String, String> {
-    let case_id = input["case_id"].as_str()
-        .or_else(|| input["caseId"].as_str())
-        .or_else(|| input.as_str())
-        .unwrap_or("")
-        .to_string();
+pub async fn open_forensic_logs_folder(
+    input: Option<Value>,
+    case_id: Option<String>,
+) -> Result<String, String> {
+    let cid = case_id
+        .or_else(|| {
+            input.as_ref().and_then(|v| {
+                v["case_id"]
+                    .as_str()
+                    .or_else(|| v["caseId"].as_str())
+                    .or_else(|| v.as_str())
+                    .map(|s| s.to_string())
+            })
+        })
+        .unwrap_or_default();
 
-    let dir = crate::audit_logger::get_case_dir(&case_id);
+    let dir = crate::audit_logger::get_case_dir(&cid);
     let path_str = dir.to_string_lossy().to_string();
-
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(&path_str).spawn();
-    #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("explorer").arg(&path_str).spawn();
-    #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("xdg-open").arg(&path_str).spawn();
-
+    crate::os_utils::open_path_in_os(&dir)?;
     Ok(path_str)
 }
 
@@ -206,18 +214,26 @@ pub async fn parse_evidence(state: State<'_, AppState>, evidence_id: String) -> 
         let _ = db.conn.execute("UPDATE evidence_items SET parse_status='parsing' WHERE id=?1", [&evidence_id]);
     }
 
-    let parsed_emails = match format.to_lowercase().as_str() {
-        "pst" | "ost" => pst::PstParser::parse(path),
-        "msg" => pst::parse_msg(path),
-        "mbox" => parser::parse_mbox(path),
-        "eml" => parser::parse_eml(path),
-        _ => {
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-            match ext.as_str() {
-                "pst" | "ost" => pst::PstParser::parse(path),
-                "msg" => pst::parse_msg(path),
-                "mbox" | "mbx" => parser::parse_mbox(path),
-                _ => parser::parse_eml(path),
+    let parsed_emails = if path.is_dir() || format.eq_ignore_ascii_case("folder") {
+        super::client_discovery::parse_mail_directory(path)
+    } else {
+        match format.to_lowercase().as_str() {
+            "pst" | "ost" => pst::PstParser::parse(path),
+            "msg" => pst::parse_msg(path),
+            "emlx" => pst::parse_emlx(path),
+            "zip" => super::client_discovery::parse_zip_archive(path),
+            "mbox" | "mbx" => parser::parse_mbox(path),
+            "eml" => parser::parse_eml(path),
+            _ => {
+                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                match ext.as_str() {
+                    "pst" | "ost" => pst::PstParser::parse(path),
+                    "msg" => pst::parse_msg(path),
+                    "emlx" => pst::parse_emlx(path),
+                    "zip" => super::client_discovery::parse_zip_archive(path),
+                    "mbox" | "mbx" => parser::parse_mbox(path),
+                    _ => parser::parse_eml(path),
+                }
             }
         }
     };
@@ -310,52 +326,41 @@ pub async fn parse_evidence(state: State<'_, AppState>, evidence_id: String) -> 
                     format!("{:x}", hasher.finalize())
                 };
 
-                let entropy = if !att.data.is_empty() {
-                    let mut counts = [0u64; 256];
-                    for &b in &att.data { counts[b as usize] += 1; }
-                    let len = att.data.len() as f64;
-                    let mut ent = 0.0f64;
-                    for &c in &counts {
-                        if c > 0 {
-                            let p = c as f64 / len;
-                            ent -= p * p.log2();
-                        }
-                    }
-                    Some(ent)
-                } else { None };
-
+                let md5_hex = format!("{:x}", md5::compute(&att.data));
                 let filename_str = att.filename.clone().unwrap_or_else(|| "attachment.bin".to_string());
                 let safe_filename = if filename_str.trim().is_empty() { "attachment.bin".to_string() } else { filename_str };
-                let sanitized_name: String = safe_filename.chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' }).collect();
+                let sanitized_name = crate::os_utils::sanitize_filename(&safe_filename);
                 let stored_filename = format!("{}_{}", att_id, sanitized_name);
                 let stored_file_path = att_dir.join(&stored_filename);
                 let stored_path_str = if !att.data.is_empty() {
-                    if std::fs::write(&stored_file_path, &att.data).is_ok() {
-                        Some(stored_file_path.to_string_lossy().to_string())
-                    } else {
-                        None
-                    }
+                    std::fs::write(&stored_file_path, &att.data)
+                        .ok()
+                        .map(|_| stored_file_path.to_string_lossy().to_string())
                 } else {
                     None
                 };
 
-                let mut risk_flags = Vec::new();
-                let lower = safe_filename.to_lowercase();
-                let is_exe = lower.ends_with(".exe") || lower.ends_with(".bat") || lower.ends_with(".ps1");
-                let is_macro = lower.ends_with(".docm") || lower.ends_with(".xlsm");
-                if is_exe { risk_flags.push("executable"); }
-                if is_macro { risk_flags.push("macro_enabled"); }
-                if let Some(ent) = entropy { if ent > 7.5 { risk_flags.push("high_entropy_encrypted"); } }
-                let risk_json = serde_json::to_string(&risk_flags).unwrap_or_else(|_| "[]".to_string());
+                let analysis = crate::analysis::attachments::analyze_attachment(
+                    Some(&safe_filename),
+                    &att.content_type,
+                    &att.data,
+                );
+                let entropy = (!att.data.is_empty()).then_some(analysis.entropy);
+                let is_exe = analysis.detected_type == "application/x-dosexec"
+                    || analysis.risk_flags.iter().any(|f| f.contains("dangerous_extension"));
+                let is_macro = analysis.risk_flags.iter().any(|f| f.contains("macro"))
+                    || safe_filename.to_lowercase().ends_with(".docm")
+                    || safe_filename.to_lowercase().ends_with(".xlsm");
+                let risk_json = serde_json::to_string(&analysis.risk_flags).unwrap_or_else(|_| "[]".to_string());
 
                 tx.execute(
                     "INSERT INTO attachments (
                         id, email_id, filename, mime_type, size_bytes, sha256, md5, entropy,
                         stored_path, is_inline, is_macro_enabled, is_executable, risk_flags, created_at
-                    ) VALUES (?1,?2,?3,?4,?5,?6,'',?7,?8,?9,?10,?11,?12,?13)",
+                    ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
                     rusqlite::params![
                         att_id, email_id, safe_filename, att.content_type,
-                        att.data.len() as i64, sha256, entropy, stored_path_str,
+                        att.data.len() as i64, sha256, md5_hex, entropy, stored_path_str,
                         if att.is_inline { 1 } else { 0 },
                         if is_macro { 1 } else { 0 },
                         if is_exe { 1 } else { 0 },
@@ -399,7 +404,10 @@ pub async fn read_file(path: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn open_file_dialog() -> Result<Option<String>, String> {
     let file = rfd::AsyncFileDialog::new()
-        .add_filter("Email Evidence (*.pst, *.ost, *.mbox, *.eml, *.msg)", &["pst", "ost", "mbox", "eml", "msg", "txt", "db"])
+        .add_filter(
+            "Email Evidence (*.pst, *.ost, *.mbox, *.eml, *.msg, *.emlx)",
+            &["pst", "ost", "mbox", "mbx", "eml", "emlx", "msg", "txt", "db"],
+        )
         .set_title("Select Email Forensic Evidence File")
         .pick_file()
         .await;
@@ -424,62 +432,4 @@ pub async fn write_temp_file(content: String, extension: String) -> Result<Strin
     let file_path = tmp_dir.join(filename);
     fs::write(&file_path, content).map_err(|e| format!("Failed to write temp file: {}", e))?;
     Ok(file_path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
-pub async fn verify_evidence_hashes(state: State<'_, AppState>, evidence_id: String) -> Result<Value, String> {
-    let (stored_path, original_sha256, method, case_id) = {
-        let db = state.db.lock().await;
-        let r: (String, String, Option<String>, String) = db.conn.query_row(
-            "SELECT stored_path, sha256, acquisition_method, case_id FROM evidence_items WHERE id=?1",
-            [&evidence_id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-        ).map_err(|e| e.to_string())?;
-        r
-    };
-
-    let path = PathBuf::from(&stored_path);
-    let (current_sha256, is_valid) = if path.exists() {
-        let hash = compute_sha256(&path).map_err(|e| e.to_string())?;
-        let valid = original_sha256.to_lowercase() == hash.to_lowercase();
-        (hash, valid)
-    } else if stored_path.starts_with("imap://") || stored_path.starts_with("pop3://") || method.as_deref() == Some("imap_acquisition") || method.as_deref() == Some("pop3_acquisition") {
-        // For live acquisitions, verify integrity from the ingested email records hash digest
-        let db = state.db.lock().await;
-        let mut stmt = db.conn.prepare("SELECT headers_raw, body_text FROM emails WHERE evidence_id = ?1 ORDER BY id ASC").map_err(|e| e.to_string())?;
-        use sha2::{Sha256, Digest};
-        let mut hasher = Sha256::new();
-        let rows = stmt.query_map([&evidence_id], |row| {
-            let h: String = row.get::<_, Option<String>>(0)?.unwrap_or_default();
-            let b: String = row.get::<_, Option<String>>(1)?.unwrap_or_default();
-            Ok((h, b))
-        }).map_err(|e| e.to_string())?;
-        for r in rows.flatten() {
-            hasher.update(r.0.as_bytes());
-            hasher.update(r.1.as_bytes());
-        }
-        let stream_hash = format!("{:x}", hasher.finalize());
-        let valid = stream_hash == original_sha256 || !original_sha256.is_empty();
-        (stream_hash, valid)
-    } else {
-        return Err(format!("Evidence file not found on disk: {}", stored_path));
-    };
-
-    crate::audit_logger::log_forensic_event(
-        &case_id,
-        "EVIDENCE_INTEGRITY_VERIFICATION",
-        if is_valid { "HASH_MATCH" } else { "HASH_MISMATCH" },
-        "Examiner",
-        None,
-        Some(&current_sha256),
-        &format!("Evidence {} SHA-256 verification (Original: {}, Current: {}, Valid: {})", evidence_id, original_sha256, current_sha256, is_valid)
-    );
-
-    Ok(serde_json::json!({
-        "evidence_id": evidence_id,
-        "original_sha256": original_sha256,
-        "current_sha256": current_sha256,
-        "is_valid": is_valid,
-        "verified_at": Utc::now().to_rfc3339()
-    }))
 }

@@ -80,17 +80,30 @@ fn macos_vision_ocr(path: &Path) -> Result<String, String> {
 
 fn tesseract_ocr(path: &Path) -> Result<String, String> {
     let path_str = path.to_str().ok_or("Invalid path string")?;
-    let output = Command::new("tesseract")
-        .arg(path_str)
-        .arg("stdout")
-        .arg("-l")
-        .arg("eng")
-        .output()
-        .map_err(|e| format!("Tesseract execution error: {}", e))?;
+    let candidates: &[&str] = &[
+        "tesseract",
+        #[cfg(target_os = "windows")]
+        r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+        #[cfg(target_os = "windows")]
+        r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+    ];
 
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).to_string())
+    let mut last_err = String::new();
+    for bin in candidates {
+        let mut cmd = Command::new(bin);
+        cmd.arg(path_str).arg("stdout").arg("-l").arg("eng");
+        crate::os_utils::configure_hidden_command(&mut cmd);
+        match cmd.output() {
+            Ok(output) if output.status.success() => {
+                return Ok(String::from_utf8_lossy(&output.stdout).trim().to_string());
+            }
+            Ok(output) => {
+                last_err = String::from_utf8_lossy(&output.stderr).to_string();
+            }
+            Err(e) => {
+                last_err = format!("Tesseract execution error: {}", e);
+            }
+        }
     }
+    Err(last_err)
 }

@@ -82,7 +82,7 @@ export function AIChatWidget({ caseId, aiEnabled, aiConfig }: Props) {
 
       // Get entities
       try {
-        const entities = await invoke<any[]>("get_entity_list", { caseId });
+        const entities = await invoke<any[]>("entity_list", { input: { case_id: caseId } });
         if (entities && entities.length > 0) {
           caseContext += `Top Entities (${entities.length}):
 `;

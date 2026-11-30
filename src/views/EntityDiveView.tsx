@@ -15,7 +15,7 @@ import { EntityStatCards } from "./entity_dive/EntityStatCards";
 import { EntityCommunicationPartners } from "./entity_dive/EntityCommunicationPartners";
 import { EntityMessagesExplorer } from "./entity_dive/EntityMessagesExplorer";
 
-export function EntityDiveView({ caseId, evidenceFilter }: EntityDiveProps) {
+export function EntityDiveView({ caseId, evidenceFilter, initialEmail }: EntityDiveProps) {
   const [entities, setEntities] = useState<Entity[]>([]);
   const [selectedEntity, setSelectedEntity] = useState<EntityDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -45,7 +45,7 @@ export function EntityDiveView({ caseId, evidenceFilter }: EntityDiveProps) {
     }
     if (!em.body_text && !em.body_html) {
       try {
-        const full = await invoke<any>("email_get", { id: em.id });
+        const full = await invoke<any>("email_get", { input: { id: em.id } });
         if (full) {
           setSelectedEmail({
             ...em,
@@ -65,6 +65,13 @@ export function EntityDiveView({ caseId, evidenceFilter }: EntityDiveProps) {
   useEffect(() => {
     loadEntities();
   }, [caseId, evidenceFilter]);
+
+  useEffect(() => {
+    if (initialEmail) {
+      setEntityTier("all");
+      loadEntityDive(initialEmail);
+    }
+  }, [initialEmail]);
 
   const loadEntities = async () => {
     setLoading(true);

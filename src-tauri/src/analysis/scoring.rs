@@ -64,7 +64,7 @@ pub fn generate_findings(
         
         let type_ = match spoof.finding_type.as_str() {
             "spf_failure" | "dkim_failure" | "dmarc_failure" | "homoglyph_domain" | "return_path_mismatch" | "reply_to_mismatch" => "SPOOFING",
-            "display_name_spoofing" | "brand_impersonation" | "bec_wire_fraud" | "gift_card_fraud" | "executive_impersonation" => "BEC",
+            "display_name_spoofing" | "brand_impersonation" | "bec_wire_fraud" | "gift_card_fraud" | "executive_impersonation" | "lookalike_domain" | "bec_reply_to_hijack" | "bec_autoforward_rule" => "BEC",
             "credential_phishing" => "PHISHING",
             "confidential_exfiltration" => "EXFILTRATION",
             "message_id_anomaly" => "ANOMALY",

@@ -8,11 +8,19 @@ import {
 } from "./report/types";
 import { ReportDossierPreview } from "./report/ReportDossierPreview";
 import { ReportTabsDetail } from "./report/ReportTabsDetail";
+import { ExhibitPickerModal } from "./report/ExhibitPickerModal";
 
 export function ReportView({ caseId, caseData, evidenceFilter }: { caseId: string; caseData: any; evidenceFilter?: string | null }) {
   const [sections, setSections] = useState<ReportSection[]>(REPORT_SECTIONS);
   const [reportData, setReportData] = useState<ReportData | null>(null);
-  const [exhibits, setExhibits] = useState<Exhibit[]>([]);
+  const [exhibits, setExhibits] = useState<Exhibit[]>(() => {
+    try {
+      const saved = localStorage.getItem(`j12_exhibits_${caseId}`);
+      if (saved) return JSON.parse(saved);
+    } catch {}
+    return [];
+  });
+  const [showExhibitPicker, setShowExhibitPicker] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"preview" | "sources" | "folders" | "findings" | "ledger" | "exhibits" | "sections">("preview");
   const [copied, setCopied] = useState(false);
@@ -45,32 +53,30 @@ export function ReportView({ caseId, caseData, evidenceFilter }: { caseId: strin
     );
   };
 
-  const handleAddExhibit = async () => {
-    const emailId = prompt("Enter Email ID to bookmark as Exhibit:");
-    if (!emailId) return;
-
+  useEffect(() => {
     try {
-      const email = await invoke<any>("email_get", { input: { case_id: emailId } });
-      if (!email) {
-        alert("Email not found");
-        return;
-      }
-      const newEx: Exhibit = {
-        id: `exhibit_${Date.now()}`,
-        exhibit_number: `EXHIBIT-${String.fromCharCode(65 + exhibits.length)}`,
-        email_id: emailId,
-        from_addr: email.from_addr,
-        from_display: email.from_display,
-        subject: email.subject || "(no subject)",
-        date_sent: email.date_sent || "",
-        sha256: email.message_id || "",
-        notes: "Marked during forensic examination",
-      };
-      setExhibits((prev) => [...prev, newEx]);
-    } catch (e) {
-      console.error(e);
-      alert("Failed to add exhibit");
-    }
+      localStorage.setItem(`j12_exhibits_${caseId}`, JSON.stringify(exhibits));
+    } catch {}
+  }, [caseId, exhibits]);
+
+  const handleAddExhibit = () => {
+    setShowExhibitPicker(true);
+  };
+
+  const handlePickExhibitEmail = (email: any) => {
+    const newEx: Exhibit = {
+      id: `exhibit_${Date.now()}`,
+      exhibit_number: `EXHIBIT-${String.fromCharCode(65 + exhibits.length)}`,
+      email_id: email.id,
+      from_addr: email.from_addr,
+      from_display: email.from_display || null,
+      subject: email.subject || "(no subject)",
+      date_sent: email.date_sent || "",
+      sha256: email.message_id || email.id,
+      notes: "Marked during forensic examination",
+    };
+    setExhibits((prev) => [...prev, newEx]);
+    showToast(`✓ Added ${newEx.exhibit_number}: "${newEx.subject.slice(0, 36)}"`);
   };
 
   const removeExhibit = (id: string) => {
@@ -241,6 +247,14 @@ I hereby certify that this forensic examination was conducted objectively in acc
             );
           }}
           onToggleSection={toggleSection}
+        />
+      )}
+      {showExhibitPicker && (
+        <ExhibitPickerModal
+          caseId={caseId}
+          existingEmailIds={new Set(exhibits.map((e) => e.email_id))}
+          onSelect={handlePickExhibitEmail}
+          onClose={() => setShowExhibitPicker(false)}
         />
       )}
     </div>

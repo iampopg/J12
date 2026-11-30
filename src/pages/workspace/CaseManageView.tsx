@@ -7,11 +7,13 @@ export function CaseManageView({
   caseId,
   onUpdate,
   onBack,
+  onDeleted,
 }: {
   caseData: Case | null;
   caseId: string;
   onUpdate: () => void;
   onBack: () => void;
+  onDeleted?: () => void;
 }) {
   const [title, setTitle] = useState(caseData?.title || "");
   const [description, setDescription] = useState(caseData?.description || "");
@@ -20,6 +22,7 @@ export function CaseManageView({
   const [targetEmail, setTargetEmail] = useState(caseData?.target_email || "");
   const [targetOrg, setTargetOrg] = useState(caseData?.target_organization || "");
   const [saving, setSaving] = useState(false);
+  const [savedToast, setSavedToast] = useState<string | null>(null);
   const [showDelete, setShowDelete] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -39,8 +42,12 @@ export function CaseManageView({
         },
       });
       onUpdate();
+      setSavedToast("✓ Case settings saved");
+      setTimeout(() => setSavedToast(null), 3000);
     } catch (e) {
       console.error("Failed to update case:", e);
+      setSavedToast(`❌ Failed to save: ${e}`);
+      setTimeout(() => setSavedToast(null), 3500);
     } finally {
       setSaving(false);
     }
@@ -59,7 +66,11 @@ export function CaseManageView({
       } catch (storageErr) {
         console.warn("Failed to purge localStorage for deleted case:", storageErr);
       }
-      onBack();
+      if (onDeleted) {
+        onDeleted();
+      } else {
+        onBack();
+      }
     } catch (e) {
       console.error("Failed to delete case:", e);
     } finally {
@@ -126,6 +137,11 @@ export function CaseManageView({
           {saving ? "Saving..." : "Save Changes"}
         </button>
         <button className="btn btn-ghost" onClick={onBack}>Cancel</button>
+        {savedToast && (
+          <span style={{ fontSize: 12, fontWeight: 600, color: savedToast.startsWith("✓") ? "var(--success)" : "var(--danger)", marginLeft: 8 }}>
+            {savedToast}
+          </span>
+        )}
       </div>
 
       <div className="card mt-4" style={{ borderColor: "var(--red)", border: "1px solid var(--red)" }}>

@@ -304,8 +304,18 @@ pub async fn emails_by_date(state: State<'_, AppState>, input: Value) -> Result<
 #[tauri::command]
 pub async fn emails_between(state: State<'_, AppState>, input: Value) -> Result<Vec<EmailMessage>, String> {
     let case_id = input["case_id"].as_str().or_else(|| input["caseId"].as_str()).unwrap_or("");
-    let entity1 = input["entity1"].as_str().unwrap_or("");
-    let entity2 = input["entity2"].as_str().unwrap_or("");
+    let entity1 = input["entity1"]
+        .as_str()
+        .or_else(|| input["from"].as_str())
+        .or_else(|| input["input"]["entity1"].as_str())
+        .or_else(|| input["input"]["from"].as_str())
+        .unwrap_or("");
+    let entity2 = input["entity2"]
+        .as_str()
+        .or_else(|| input["to"].as_str())
+        .or_else(|| input["input"]["entity2"].as_str())
+        .or_else(|| input["input"]["to"].as_str())
+        .unwrap_or("");
     let db = state.db.lock().await;
 
     let e1_like = format!("%{}%", entity1);

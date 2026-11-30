@@ -66,7 +66,7 @@ export function WorkspaceHeader({
       <header className="topbar">
         <div className="row gap-4">
           <button className="btn btn-ghost btn-sm" onClick={onBack}>← Back to Cases</button>
-          <div className="brand" style={{ cursor: "pointer" }}>
+          <div className="brand" style={{ cursor: "pointer" }} onClick={() => setView("dashboard")} title="Return to Case Dashboard">
             <J12Logo size={30} />
             <div>
               <div className="brand-title">{caseData?.title || "Case"}</div>

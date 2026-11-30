@@ -59,7 +59,7 @@ export function ImapStreamingLogs({ combinedLogs, clearLogs, caseId }: Props) {
               style={{ fontSize: 10, padding: "2px 6px" }}
               onClick={async () => {
                 try {
-                  await invoke("open_forensic_logs_folder", { case_id: caseId });
+                  await invoke("open_forensic_logs_folder", { input: { case_id: caseId } });
                 } catch (e) {
                   console.error("Failed to open log folder:", e);
                 }

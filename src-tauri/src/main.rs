@@ -12,6 +12,7 @@ mod imap_acquisition;
 pub mod ai;
 pub mod audit_logger;
 pub mod bip39_wordlist;
+pub mod os_utils;
 
 use db::Database;
 
@@ -42,7 +43,9 @@ fn main() {
             commands::evidence_delete,
             commands::write_temp_file,
             commands::open_file_dialog,
+            commands::open_files_dialog,
             commands::open_folder_dialog,
+            commands::discover_local_mail_clients,
             commands::open_forensic_logs_folder,
             commands::get_case_audit_trail,
             commands::read_file,
@@ -105,6 +108,7 @@ fn main() {
             commands::case_artifacts_list,
             commands::rescan_case_artifacts,
             commands::open_external_url,
+            os_utils::get_system_folders,
             commands::bookmark_add,
             commands::bookmark_remove,
             commands::bookmarks_list,

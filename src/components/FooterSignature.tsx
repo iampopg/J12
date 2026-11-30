@@ -47,7 +47,7 @@ export function FooterSignature({ compact = false, style }: FooterProps) {
               @iampopg
             </a>
           </span>
-          <span style={{ fontSize: 10, opacity: 0.7 }}>v1.0.0</span>
+          <span style={{ fontSize: 10, opacity: 0.7 }}>v0.2.0</span>
         </div>
         <button
           className="btn btn-ghost btn-sm"
@@ -135,7 +135,7 @@ export function FooterSignature({ compact = false, style }: FooterProps) {
           ⭐ Star This Project on GitHub
         </button>
         <span style={{ fontFamily: "var(--mono)", fontSize: 11, opacity: 0.7 }}>
-          v1.0.0
+          v0.2.0
         </span>
       </div>
     </footer>

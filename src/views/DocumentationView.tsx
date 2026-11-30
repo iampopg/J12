@@ -15,7 +15,7 @@ export function DocumentationView() {
             </h2>
           </div>
           <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>
-            Operational handbook, evidence standards, taxonomy reference, and forensic shortcuts for J12 Forensic Suite v1.0.0
+            Operational handbook, evidence standards, taxonomy reference, and forensic shortcuts for J12 Forensic Suite v0.2.0
           </p>
         </div>
         <div className="row gap-2">
@@ -236,20 +236,20 @@ export function DocumentationView() {
           </h3>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14 }}>
             <div className="row between" style={{ background: "var(--bg-1)", padding: 10, borderRadius: "var(--r-sm)", border: "1px solid var(--border)" }}>
+              <span style={{ fontSize: 12.5 }}>Global Full-Text Search</span>
+              <kbd style={{ background: "var(--bg-3)", padding: "2px 8px", borderRadius: 4, fontFamily: "var(--mono)", fontSize: 11 }}>Ctrl / ⌘ + K</kbd>
+            </div>
+            <div className="row between" style={{ background: "var(--bg-1)", padding: 10, borderRadius: "var(--r-sm)", border: "1px solid var(--border)" }}>
               <span style={{ fontSize: 12.5 }}>Collapse / Expand Sidebar</span>
-              <kbd style={{ background: "var(--bg-3)", padding: "2px 8px", borderRadius: 4, fontFamily: "var(--mono)", fontSize: 11 }}>← / →</kbd>
+              <kbd style={{ background: "var(--bg-3)", padding: "2px 8px", borderRadius: 4, fontFamily: "var(--mono)", fontSize: 11 }}>Ctrl / ⌘ + B</kbd>
             </div>
             <div className="row between" style={{ background: "var(--bg-1)", padding: 10, borderRadius: "var(--r-sm)", border: "1px solid var(--border)" }}>
-              <span style={{ fontSize: 12.5 }}>Interactive Image Zoom</span>
-              <kbd style={{ background: "var(--bg-3)", padding: "2px 8px", borderRadius: 4, fontFamily: "var(--mono)", fontSize: 11 }}>Click Thumbnail</kbd>
+              <span style={{ fontSize: 12.5 }}>Jump to Dashboard / Ingest / Emails / Graph</span>
+              <kbd style={{ background: "var(--bg-3)", padding: "2px 8px", borderRadius: 4, fontFamily: "var(--mono)", fontSize: 11 }}>Ctrl / ⌘ + 1–4</kbd>
             </div>
             <div className="row between" style={{ background: "var(--bg-1)", padding: 10, borderRadius: "var(--r-sm)", border: "1px solid var(--border)" }}>
-              <span style={{ fontSize: 12.5 }}>Quick Copy Extracted Artifact</span>
-              <kbd style={{ background: "var(--bg-3)", padding: "2px 8px", borderRadius: 4, fontFamily: "var(--mono)", fontSize: 11 }}>📋 Copy</kbd>
-            </div>
-            <div className="row between" style={{ background: "var(--bg-1)", padding: 10, borderRadius: "var(--r-sm)", border: "1px solid var(--border)" }}>
-              <span style={{ fontSize: 12.5 }}>Export Artifacts as CSV</span>
-              <kbd style={{ background: "var(--bg-3)", padding: "2px 8px", borderRadius: 4, fontFamily: "var(--mono)", fontSize: 11 }}>📥 Export CSV</kbd>
+              <span style={{ fontSize: 12.5 }}>Dismiss Active Modal or Dropdown</span>
+              <kbd style={{ background: "var(--bg-3)", padding: "2px 8px", borderRadius: 4, fontFamily: "var(--mono)", fontSize: 11 }}>Esc</kbd>
             </div>
           </div>
         </div>

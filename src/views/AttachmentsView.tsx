@@ -108,7 +108,7 @@ export function AttachmentsView({ caseId, evidenceFilter }: AttachmentsProps) {
   const handleRevealFinder = async (attId: string) => {
     try {
       await invoke("reveal_in_finder", { input: { attachment_id: attId } });
-      showToast("✓ Revealed in Finder");
+      showToast("✓ Revealed in File Manager");
     } catch (e: any) {
       console.error(e);
       showToast(`❌ Could not reveal: ${e}`);

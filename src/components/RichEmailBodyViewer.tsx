@@ -179,11 +179,13 @@ export function RichEmailBodyViewer({
   const [loadedImages, setLoadedImages] = useState<Array<{ id: string; filename: string; mime: string; dataUrl: string }>>([]);
   const [iframeHeight, setIframeHeight] = useState<number>(550);
   const [fullscreen, setFullscreen] = useState<boolean>(false);
+  const [allowRemoteImages, setAllowRemoteImages] = useState<boolean>(false);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  // Auto-switch mode when email content changes
+  // Auto-switch mode and reset OPSEC tracker shield when email content changes
   useEffect(() => {
     setMode(hasHtml ? "rendered" : "text");
+    setAllowRemoteImages(false);
   }, [hasHtml, emailId]);
 
   // Load preview data for attachments
@@ -221,26 +223,29 @@ export function RichEmailBodyViewer({
     return () => { isMounted = false; };
   }, [emailId, externalAttachments?.length, parsed.inlineImages.length]);
 
-  // Build sandboxed HTML document
+  // Build sandboxed HTML document with strict OPSEC Content-Security-Policy against remote tracking pixels
   const srcDocHtml = useMemo(() => {
     if (!parsed.cleanHtml) return "";
     let content = parsed.cleanHtml;
+    const cspMeta = allowRemoteImages
+      ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob: cid: https: http:; style-src 'unsafe-inline' https:; font-src data: https:;">`
+      : `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob: cid:; style-src 'unsafe-inline'; font-src data:;">`;
     const hasHtmlTag = /<html[^>]*>/i.test(content);
     if (hasHtmlTag) {
-      // Inject base tag and responsive styles inside head
       if (/<head[^>]*>/i.test(content)) {
         return content.replace(
           /<head[^>]*>/i,
-          `$&<base target="_blank"><style>html,body{margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;color:#1e293b;background:#ffffff;word-break:break-word}img{max-width:100%!important;height:auto!important}table{max-width:100%!important}</style>`
+          `$&${cspMeta}<base target="_blank"><style>html,body{margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:14px;color:#1e293b;background:#ffffff;word-break:break-word}img{max-width:100%!important;height:auto!important}table{max-width:100%!important}</style>`
         );
       }
-      return content;
+      return `${cspMeta}${content}`;
     }
     return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  ${cspMeta}
   <base target="_blank">
   <style>
     html, body {
@@ -270,7 +275,7 @@ export function RichEmailBodyViewer({
   ${content}
 </body>
 </html>`;
-  }, [parsed.cleanHtml]);
+  }, [parsed.cleanHtml, allowRemoteImages]);
 
   const handleIframeLoad = () => {
     try {
@@ -318,11 +323,26 @@ export function RichEmailBodyViewer({
           </button>
         </div>
 
-        <div className="row gap-2" style={{ alignItems: "center" }}>
+        <div className="row gap-2" style={{ alignItems: "center", flexWrap: "wrap" }}>
           {mode === "rendered" && (
-            <button className="btn btn-ghost btn-sm" style={{ fontSize: 11, padding: "3px 8px" }} onClick={() => setFullscreen(!fullscreen)}>
-              {fullscreen ? "🗗 Standard View" : "⛶ Full Window"}
-            </button>
+            <>
+              <button
+                type="button"
+                className={`btn btn-sm ${allowRemoteImages ? "btn-danger" : "btn-ghost"}`}
+                style={{ fontSize: 11, padding: "3px 8px" }}
+                onClick={() => setAllowRemoteImages(!allowRemoteImages)}
+                title={
+                  allowRemoteImages
+                    ? "Warning: Remote images are enabled (may trigger external tracking pixels). Click to re-block."
+                    : "OPSEC Active: External remote images and tracking beacons are blocked. Click only if you want to load remote images."
+                }
+              >
+                {allowRemoteImages ? "⚠️ Remote Images Allowed" : "🔒 Tracking Pixels Blocked"}
+              </button>
+              <button className="btn btn-ghost btn-sm" style={{ fontSize: 11, padding: "3px 8px" }} onClick={() => setFullscreen(!fullscreen)}>
+                {fullscreen ? "🗗 Standard View" : "⛶ Full Window"}
+              </button>
+            </>
           )}
           {loadedImages.length > 0 && (
             <span className="badge badge-blue" style={{ fontSize: 11, padding: "4px 8px" }}>
@@ -379,7 +399,7 @@ export function RichEmailBodyViewer({
               </p>
             </div>
           ) : (
-            <pre style={{ background: "var(--bg-0)", border: "1px solid var(--border)", borderRadius: "var(--r-md)", padding: 18, fontSize: 13, maxHeight: 520, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "var(--font-sans)", color: "var(--text-0)", lineHeight: 1.6 }}>
+            <pre style={{ background: "var(--bg-0)", border: "1px solid var(--border)", borderRadius: "var(--r-md)", padding: 18, fontSize: 13, maxHeight: 520, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "var(--font)", color: "var(--text-0)", lineHeight: 1.6 }}>
               {parsed.cleanText || "(No text content)"}
             </pre>
           )}

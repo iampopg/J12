@@ -18,16 +18,18 @@ pub async fn case_create(state: State<'_, AppState>, input: CaseCreateInput) -> 
     let target_org = input.target_organization.clone().unwrap_or_default();
     let inv_type = input.investigation_type.clone().unwrap_or_else(|| "general".to_string());
     let owner_id = input.owner_id.clone().unwrap_or_else(|| "admin".to_string());
-    let working_dir = input.working_dir.clone().unwrap_or_else(|| {
+    let raw_working_dir = input.working_dir.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| {
         if let Some(doc_dir) = dirs::document_dir() {
             doc_dir.join("J12_Cases").join(&cn).to_string_lossy().to_string()
         } else {
-            format!("./cases/{}", cn)
+            crate::db::Database::get_data_dir().join("cases").join(&cn).to_string_lossy().to_string()
         }
     });
+    let expanded_dir = crate::os_utils::expand_user_path(&raw_working_dir);
+    let working_dir = expanded_dir.to_string_lossy().to_string();
 
     if !working_dir.is_empty() {
-        let p = std::path::Path::new(&working_dir);
+        let p = expanded_dir.as_path();
         let _ = std::fs::create_dir_all(p);
         let _ = std::fs::create_dir_all(p.join("evidence"));
         let _ = std::fs::create_dir_all(p.join("attachments"));
@@ -132,7 +134,10 @@ pub async fn case_get(state: State<'_, AppState>, input: EmptyInput) -> Result<O
 pub async fn case_update(state: State<'_, AppState>, input: CaseUpdateInput) -> Result<(), String> {
     let db = state.db.lock().await;
     let now = Utc::now().to_rfc3339();
-    let title = if input.title.trim().is_empty() { None } else { Some(input.title) };
+    let title = input.title.and_then(|t| {
+        let trimmed = t.trim().to_string();
+        if trimmed.is_empty() { None } else { Some(trimmed) }
+    });
 
     db.conn.execute(
         "UPDATE cases SET 
@@ -221,25 +226,24 @@ pub async fn case_delete(state: State<'_, AppState>, input: Value) -> Result<boo
     let _ = tx.execute("DELETE FROM custody_events WHERE evidence_id IN (SELECT id FROM evidence_items WHERE case_id = ?1)", [&case_id]);
     let _ = tx.execute("DELETE FROM chain_of_custody WHERE case_id = ?1 OR evidence_id IN (SELECT id FROM evidence_items WHERE case_id = ?1)", [&case_id]);
     let _ = tx.execute("DELETE FROM case_notes WHERE case_id = ?1", [&case_id]);
+    let _ = tx.execute("DELETE FROM emails_fts WHERE rowid IN (SELECT rowid FROM emails WHERE case_id = ?1 OR evidence_id IN (SELECT id FROM evidence_items WHERE case_id = ?1))", [&case_id]);
     let _ = tx.execute("DELETE FROM emails WHERE case_id = ?1 OR evidence_id IN (SELECT id FROM evidence_items WHERE case_id = ?1)", [&case_id]);
     let _ = tx.execute("DELETE FROM evidence_items WHERE case_id = ?1", [&case_id]);
     let r = tx.execute("DELETE FROM cases WHERE id = ?1", [&case_id]).map_err(|e| e.to_string())?;
 
     tx.commit().map_err(|e| e.to_string())?;
+    drop(db);
+
+    // Clean internal cached attachments/logs under app data dir for deleted case
+    let internal_case_dir = crate::db::Database::get_data_dir().join("cases").join(&case_id);
+    if internal_case_dir.exists() {
+        let _ = std::fs::remove_dir_all(&internal_case_dir);
+    }
 
     Ok(r > 0)
 }
 
 #[tauri::command]
 pub async fn open_external_url(url: String) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(&url).spawn();
-
-    #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("cmd").args(["/C", "start", &url]).spawn();
-
-    #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
-
-    Ok(())
+    crate::os_utils::open_url_safe(&url)
 }

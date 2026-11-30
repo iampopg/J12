@@ -2,6 +2,7 @@ pub mod types;
 pub mod headers;
 pub mod auth;
 pub mod spoofing;
+pub mod lookalike;
 pub mod attachments;
 pub mod scoring;
 pub mod doc_extractor;

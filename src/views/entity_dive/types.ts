@@ -51,6 +51,7 @@ export type EntityTier = "key" | "internal" | "all";
 export interface EntityDiveProps {
   caseId: string;
   evidenceFilter?: string | null;
+  initialEmail?: string | null;
   onSelectEmail?: (id: string) => void;
 }
 

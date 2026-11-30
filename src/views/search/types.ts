@@ -46,23 +46,36 @@ export function cleanDisplayName(name: string | null): string {
 }
 
 export const quickPresets = [
-  { label: "⚡ Boolean AND", query: "fraud AND wire" },
-  { label: "🔀 Boolean OR", query: "offshore OR confidential" },
-  { label: "⛔ Boolean NOT", query: "wire NOT payroll" },
-  { label: "📏 Proximity NEAR/5", query: 'NEAR("wire" "transfer", 5)' },
-  { label: "🔤 Exact Phrase", query: '"strictly confidential"' },
-  { label: "⭐ Prefix Wildcard", query: "crypt*" },
-  { label: "🚨 High Risk Flags", query: "risk:high" },
-  { label: "🗑️ Deleted Items", query: "is:deleted" },
+  {
+    label: "💸 BEC Wire & Bank Change",
+    query: '"wire transfer" OR "bank details" OR "routing number" OR iban OR swift OR remittance',
+  },
+  {
+    label: "🎭 Urgency / Secrecy Lures",
+    query: '(urgent OR immediately OR "do not call") AND (wire OR payment OR invoice)',
+  },
+  {
+    label: "🔑 Credential / MFA Phishing",
+    query: '"verify your account" OR "password reset" OR mfa OR credentials OR "security notice"',
+  },
+  {
+    label: "📤 Data Exfiltration",
+    query: '"strictly confidential" OR "trade secret" OR mega OR dropbox OR "personal email"',
+  },
+  { label: "🚨 High-Risk Flagged", query: "risk:high" },
+  { label: "🗑️ Deleted / Trash", query: "is:deleted" },
+  { label: "📎 With Attachments", query: "has:attachment" },
 ];
 
 export const operatorChips = [
-  { op: "AND", desc: "Both terms required (e.g. fraud AND wire)" },
-  { op: "OR", desc: "Either term matches (e.g. wire OR offshore)" },
-  { op: "NOT", desc: "Exclude term (e.g. payment NOT salary)" },
-  { op: 'NEAR("", 5)', desc: "Within 5 words of each other" },
-  { op: '""', desc: 'Exact phrase match (e.g. "secret key")' },
-  { op: "*", desc: "Prefix wildcard (e.g. inves*)" },
-  { op: "from:", desc: "Sender address or name" },
-  { op: "subject:", desc: "Subject line targeting" },
+  { op: "from:", desc: "Filter by sender email or name" },
+  { op: "to:", desc: "Filter by recipient or CC" },
+  { op: "subject:", desc: "Filter subject line" },
+  { op: "risk:high", desc: "High-risk / BEC / spoofed items" },
+  { op: "is:deleted", desc: "Soft-deleted & recovered items" },
+  { op: "has:attachment", desc: "Messages containing files" },
+  { op: "AND", desc: "Both terms required (fraud AND wire)" },
+  { op: "OR", desc: "Either term matches (iban OR swift)" },
+  { op: "NOT", desc: "Exclude noise (wire NOT newsletter)" },
+  { op: 'NEAR("", 5)', desc: "Terms within 5 words of each other" },
 ];

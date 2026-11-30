@@ -1,3 +1,4 @@
+use super::lookalike::is_lookalike_domain;
 use super::types::{AuthResults, SpoofingFinding};
 
 /// Detect spoofing attempts from email data
@@ -184,12 +185,24 @@ pub fn detect_spoofing(
     findings
 }
 
-/// Detect deep content threats including BEC wire fraud, gift cards, and phishing lures
+/// Detect deep content threats including BEC wire fraud, lookalike domains, reply-to hijacks, and forwarding rules
 pub fn detect_content_threats(
     from_addr: &str,
     from_display: Option<&str>,
     subject: Option<&str>,
     body_text: Option<&str>,
+) -> Vec<SpoofingFinding> {
+    detect_bec_and_content_threats(from_addr, from_display, subject, body_text, "", None)
+}
+
+/// Full DFIR BEC, lookalike-domain, thread-hijack, and content-threat analyzer
+pub fn detect_bec_and_content_threats(
+    from_addr: &str,
+    from_display: Option<&str>,
+    subject: Option<&str>,
+    body_text: Option<&str>,
+    headers_raw: &str,
+    protected_domain: Option<&str>,
 ) -> Vec<SpoofingFinding> {
     let mut findings = Vec::new();
     let subj = subject.unwrap_or("").to_lowercase();
@@ -199,15 +212,34 @@ pub fn detect_content_threats(
     let from_domain = extract_domain(from_addr).to_lowercase();
     let display_str = from_display.unwrap_or("").to_lowercase();
 
+    // 1. Cousin / Lookalike Domain Detection against protected corporate domain
+    if let Some(corp_dom) = protected_domain.map(|d| d.trim().to_lowercase()).filter(|d| !d.is_empty()) {
+        if !from_domain.is_empty() && from_domain != corp_dom && is_lookalike_domain(&from_domain, &corp_dom) {
+            findings.push(SpoofingFinding {
+                finding_type: "lookalike_domain".to_string(),
+                severity: "critical".to_string(),
+                confidence: "high".to_string(),
+                title: format!("BEC Lookalike / Cousin Domain: '{}' vs '{}'", from_domain, corp_dom),
+                description: format!(
+                    "Sender domain '{}' closely mimics primary organization domain '{}' (typosquatting / visual confusable substitution — often passes SPF/DKIM).",
+                    from_domain, corp_dom
+                ),
+                indicator: format!("{} ~ {}", from_domain, corp_dom),
+            });
+        }
+    }
+
     let wire_triggers = [
-        "wire transfer", "updated bank details", "new bank account", "swift code", 
-        "routing number", "ach transfer", "direct deposit change", "urgent payment", 
+        "wire transfer", "updated bank details", "new bank account", "swift code",
+        "routing number", "ach transfer", "direct deposit change", "urgent payment",
         "invoice overdue wire", "settlement fund payment", "remittance instruction",
-        "fund transfer instruction", "account verification for wire"
+        "fund transfer instruction", "account verification for wire", "change of bank",
+        "updated payment instructions", "iban"
     ];
     let urgency_triggers = [
-        "urgent", "immediately", "asap", "confidential", "before end of day", 
-        "do not call", "strictly private", "keep this between us", "wire today", "wire promptly"
+        "urgent", "immediately", "asap", "confidential", "before end of day",
+        "do not call", "strictly private", "keep this between us", "wire today",
+        "wire promptly", "in a meeting", "email only"
     ];
 
     let has_wire = wire_triggers.iter().any(|&w| full_content.contains(w));
@@ -220,12 +252,46 @@ pub fn detect_content_threats(
             finding_type: "bec_wire_fraud".to_string(),
             severity: severity.to_string(),
             confidence: "high".to_string(),
-            title: format!("BEC / Wire Transfer Request: '{}'", matched_trigger),
+            title: format!("BEC / Wire & Bank Change Request: '{}'", matched_trigger),
             description: format!(
-                "Financial payment redirection pattern detected ('{}'). Urgency flagged: {}",
-                matched_trigger, if has_urgency { "HIGH (Immediate action demanded)" } else { "Standard" }
+                "Financial payment redirection pattern detected ('{}'). Urgency / secrecy language: {}",
+                matched_trigger, if has_urgency { "HIGH (Immediate/secretive action demanded)" } else { "Standard" }
             ),
             indicator: format!("wire_trigger: {}", matched_trigger),
+        });
+    }
+
+    // 2. Reply-To Hijack combined with Financial / Invoice Lure
+    if let Some(reply_to_dom) = extract_reply_to_domain(headers_raw) {
+        let fin_words = ["invoice", "payment", "wire", "bank", "ach", "remittance", "overdue", "statement", "po #"];
+        if reply_to_dom != from_domain && !from_domain.is_empty() && fin_words.iter().any(|&w| full_content.contains(w)) {
+            findings.push(SpoofingFinding {
+                finding_type: "bec_reply_to_hijack".to_string(),
+                severity: "critical".to_string(),
+                confidence: "high".to_string(),
+                title: format!("BEC Reply-To Payment Hijack ({} -> {})", from_domain, reply_to_dom),
+                description: format!(
+                    "Financial/invoice email claims to be from '{}' but redirects replies to '{}' — classic BEC vendor thread hijacking.",
+                    from_addr, reply_to_dom
+                ),
+                indicator: format!("Reply-To {} != From {}", reply_to_dom, from_domain),
+            });
+        }
+    }
+
+    // 3. Auto-Forwarding / Inbox Rule Exfiltration Indicators
+    let hdr_lower = headers_raw.to_lowercase();
+    if hdr_lower.contains("x-ms-exchange-inbox-rules-loop:")
+        || hdr_lower.contains("x-forwarded-to:")
+        || hdr_lower.contains("x-gm-original-to:")
+    {
+        findings.push(SpoofingFinding {
+            finding_type: "bec_autoforward_rule".to_string(),
+            severity: "high".to_string(),
+            confidence: "medium".to_string(),
+            title: "Automated Inbox Forwarding / Rule Header Detected".to_string(),
+            description: "Transport headers indicate automated mailbox rule forwarding, frequently abused in BEC compromises to monitor threads silently.".to_string(),
+            indicator: "auto_forward_header".to_string(),
         });
     }
 

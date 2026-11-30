@@ -152,8 +152,10 @@ pub struct CaseCreateInput {
 
 #[derive(Debug, Deserialize)]
 pub struct CaseUpdateInput {
+    #[serde(alias = "id", alias = "caseId")]
     pub case_id: String,
-    pub title: String,
+    #[serde(default)]
+    pub title: Option<String>,
     pub description: Option<String>,
     pub status: Option<String>,
     pub target_email: Option<String>,
@@ -202,7 +204,9 @@ pub struct Entity {
 
 #[derive(Debug, Deserialize)]
 pub struct EntityInput {
+    #[serde(alias = "caseId")]
     pub case_id: String,
+    #[serde(alias = "email", alias = "emailAddress")]
     pub email_address: String,
     pub evidence_id: Option<String>,
 }

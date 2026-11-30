@@ -6,9 +6,20 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Tauri](https://img.shields.io/badge/Tauri-2.0-blue.svg)](https://tauri.app)
-[![Rust](https://img.shields.io/badge/Rust-1.70+-orange.svg)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/Rust-1.82+-orange.svg)](https://www.rust-lang.org)
 [![React](https://img.shields.io/badge/React-18-blue.svg)](https://react.dev)
+[![Downloads](https://img.shields.io/github/v/release/iampopg/J12?label=Download%20Installers&color=22c55e)](https://github.com/iampopg/J12/releases/latest)
 [![YouTube Guide](https://img.shields.io/badge/YouTube-Video%20Guide-FF0000?style=flat&logo=youtube&logoColor=white)](https://youtu.be/aDJ2EOdxdNY)
+
+## 💻 Download Desktop Installers (Windows, macOS & Linux)
+
+Pre-built native installers are available on the **[GitHub Releases Page](https://github.com/iampopg/J12/releases/latest)**:
+
+| Platform | Installer Formats | Notes |
+| :--- | :--- | :--- |
+| **Windows 10 / 11 (x64)** | `.exe` (NSIS Setup) · `.msi` | Includes automatic WebView2 bootstrapper & native Outlook `.pst` / `.ost` / `.msg` support. *(If Windows SmartScreen appears, click **More info → Run anyway**).* |
+| **macOS (Apple Silicon & Intel)** | `.dmg` (Universal) | Single Universal binary for M1–M4 and Intel Macs. |
+| **Linux (Ubuntu / Debian)** | `.AppImage` · `.deb` | Standalone portable AppImage and Debian package. |
 
 ## 📺 Video Walkthrough & Demo Guide
 

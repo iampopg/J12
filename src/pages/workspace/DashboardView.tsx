@@ -37,7 +37,7 @@ export function DashboardView({
       .catch(() => setCriticalFindings([]));
 
     if (caseData?.target_email) {
-      invoke<any>("entity_dive", { input: { case_id: caseId, email: caseData.target_email } })
+      invoke<any>("entity_dive", { input: { case_id: caseId, email_address: caseData.target_email } })
         .then((res) => {
           if (res?.top_sent_to || res?.top_received_from) {
             const combined = [...(res.top_sent_to || []), ...(res.top_received_from || [])];

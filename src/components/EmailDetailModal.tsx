@@ -148,7 +148,7 @@ export function EmailDetailModal({ email, onClose, titleSuffix = "Return", onTag
   const handleExportAttachment = async (attId: string) => {
     try {
       const path = await invoke<string>("export_attachment", {
-        input: { attachment_id: attId, destination_dir: "/Users/macbookpro/Downloads" }
+        input: { attachment_id: attId }
       });
       showToast(`📥 Exported to: ${path}`);
     } catch (e) {
