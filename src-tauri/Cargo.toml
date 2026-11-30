@@ -1,6 +1,6 @@
 [package]
 name = "j12-forensic"
-version = "0.2.0"
+version = "0.2.1"
 description = "J12 Email Forensic Investigation Platform"
 edition = "2021"
 

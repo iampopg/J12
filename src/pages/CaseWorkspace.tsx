@@ -15,6 +15,7 @@ import { ArtifactsView } from "../views/ArtifactsView";
 import { AttachmentsView } from "../views/AttachmentsView";
 import { DocumentationView } from "../views/DocumentationView";
 import { EvidenceLockerView } from "../views/EvidenceLockerView";
+import { AboutModal } from "../components/AboutModal";
 
 import { Case, Evidence, Dashboard, View, FolderFilter } from "./workspace/types";
 import { WorkspaceHeader } from "./workspace/WorkspaceHeader";
@@ -29,13 +30,13 @@ import { IntegrityView } from "./workspace/IntegrityView";
 export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () => void }) {
   const { isAcquiring, pipelineStep } = useAcquisition();
 
-  const [view, setViewState] = useState<View>(() => {
-    const saved = localStorage.getItem(`last_view_${caseId}`);
-    return (saved as View) || "dashboard";
-  });
+  const [view, setViewState] = useState<View>("dashboard");
+
+  useEffect(() => {
+    setViewState("dashboard");
+  }, [caseId]);
 
   const setView = (v: View) => {
-    localStorage.setItem(`last_view_${caseId}`, v);
     setViewState(v);
   };
 
@@ -101,6 +102,7 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deletingCase, setDeletingCase] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showAboutModal, setShowAboutModal] = useState(false);
   const [exportToast, setExportToast] = useState<string | null>(null);
 
   const hasDone = evidence.some((e) => e.parse_status === "done" || e.parse_status === "parsed");
@@ -123,9 +125,6 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
       setEvidence(ev);
       setDashboard(dash);
       setNotesCount((notes || []).length);
-      if (ev.length === 0 && !localStorage.getItem(`last_view_${caseId}`)) {
-        setView("evidence");
-      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -189,6 +188,7 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
       if (e.key === "Escape") {
         setShowExportModal(false);
         setShowDeleteCase(false);
+        setShowAboutModal(false);
         setShowEvidenceDropdown(false);
         return;
       }
@@ -249,6 +249,7 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
         onBack={onBack}
         hasDone={hasDone}
         caseId={caseId}
+        onOpenAbout={() => setShowAboutModal(true)}
       />
 
       <div className="body">
@@ -279,6 +280,7 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
           hasDone={hasDone}
           onOpenExport={() => setShowExportModal(true)}
           onOpenDelete={() => setShowDeleteCase(true)}
+          onOpenAbout={() => setShowAboutModal(true)}
         />
 
         <main className="content">
@@ -289,7 +291,17 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
           )}
 
           {view === "dashboard" && dashboard && (
-            <DashboardView data={dashboard} evidence={evidence} caseData={caseData} caseId={caseId} onNavigate={setView} onRefresh={loadAll} />
+            <DashboardView
+              data={dashboard}
+              evidence={evidence}
+              caseData={caseData}
+              caseId={caseId}
+              evidenceFilter={activeEvidenceId}
+              onNavigate={setView}
+              onNavigateEntity={handleNavigateToEntity}
+              onRefresh={loadAll}
+              onSwitchCase={onBack}
+            />
           )}
           {view === "evidence" && (
             <EvidenceView evidence={evidence} caseId={caseId} onRefresh={loadAll} onViewEmails={(evId) => { setActiveEvidenceId(evId); setFolderFilter("all"); setView("emails"); }} />
@@ -346,6 +358,8 @@ export function CaseWorkspace({ caseId, onBack }: { caseId: string; onBack: () =
         deletingCase={deletingCase}
         onDeleteCase={handleDeleteCase}
       />
+
+      <AboutModal isOpen={showAboutModal} onClose={() => setShowAboutModal(false)} />
     </div>
   );
 }

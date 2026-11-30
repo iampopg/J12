@@ -16,6 +16,7 @@ export interface SearchEmail {
   risk_score: number;
   flags: string | null;
   body_text?: string | null;
+  body_html?: string | null;
   headers_raw?: string | null;
   snippet?: string | null;
   match_rank?: number;

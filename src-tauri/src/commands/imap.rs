@@ -141,7 +141,7 @@ pub async fn imap_fetch_emails(
     let ev_filename = format!("IMAP Live Acquisition ({})", username);
 
     let evidence_id = {
-        let mut db = state.db.lock().await;
+        let db = state.db.lock().await;
 
         // Check if an existing evidence item exists for this account in this case
         let existing_id: Option<String> = db.conn.query_row(
@@ -198,7 +198,7 @@ pub async fn imap_fetch_emails(
 
     // Stream and incrementally save each email on a dedicated blocking worker thread
     let (result, ingested_count, total_bytes_downloaded, duplicates_skipped) = tokio::task::spawn_blocking(move || {
-        let mut db = crate::db::Database::new();
+        let db = crate::db::Database::new();
         let mut ingested_count: u32 = 0;
         let mut total_bytes_downloaded: usize = 0;
         let mut duplicates_skipped: u32 = 0;

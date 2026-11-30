@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useExaminerProfile } from "../auth";
 
 export interface CaseNote {
   id: string;
@@ -36,8 +35,8 @@ export function NotesView({ caseId, onNotesCountChange }: { caseId: string; onNo
   const [formContent, setFormContent] = useState("");
   const [formCategory, setFormCategory] = useState("general");
   const [formPinned, setFormPinned] = useState(false);
-  const { profile } = useExaminerProfile();
-  const [formAuthor, setFormAuthor] = useState(profile.fullName || "Lead Investigator");
+  const [caseAuthor, setCaseAuthor] = useState("Investigator");
+  const [formAuthor, setFormAuthor] = useState("Investigator");
   const [saving, setSaving] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -65,7 +64,10 @@ export function NotesView({ caseId, onNotesCountChange }: { caseId: string; onNo
 
   useEffect(() => {
     loadNotes();
-  }, [loadNotes]);
+    invoke<any>("case_get", { input: { case_id: caseId } })
+      .then((c) => { if (c?.examiner_name) { setCaseAuthor(c.examiner_name); setFormAuthor(c.examiner_name); } })
+      .catch(() => {});
+  }, [loadNotes, caseId]);
 
   const openCreateModal = () => {
     setEditingNote(null);
@@ -73,7 +75,7 @@ export function NotesView({ caseId, onNotesCountChange }: { caseId: string; onNo
     setFormContent("");
     setFormCategory("general");
     setFormPinned(false);
-    setFormAuthor(profile.fullName || "Lead Investigator");
+    setFormAuthor(caseAuthor);
     setShowModal(true);
   };
 

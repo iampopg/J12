@@ -7,63 +7,63 @@ interface Props {
 }
 
 export function DashboardKpis({ data, totalFindings, onNavigate }: Props) {
-  const kpis = [
+  const highRiskCount = data.high_risk_emails || 0;
+  const criticalCount = data.severity_breakdown?.critical || 0;
+  const highCount = data.severity_breakdown?.high || 0;
+  const riskPct =
+    data.email_count > 0 ? ((highRiskCount / data.email_count) * 100).toFixed(1) : "0.0";
+
+  const cards = [
     {
       id: "emails",
-      label: "Processed Emails",
+      label: "Indexed Messages",
       value: data.email_count.toLocaleString(),
-      icon: "✉️",
-      color: "#6366f1",
-      bgGrad: "linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(99, 102, 241, 0.03) 100%)",
-      borderColor: "rgba(99, 102, 241, 0.3)",
+      detail: `${data.inbox_count.toLocaleString()} inbox · ${data.sent_count.toLocaleString()} sent`,
+      accent: "#3b82f6",
+      view: "emails" as View,
+    },
+    {
+      id: "high_risk",
+      label: "High-Risk Emails",
+      value: highRiskCount.toLocaleString(),
+      detail: `${riskPct}% of corpus scored >50`,
+      accent: highRiskCount > 0 ? "#ef4444" : "#10b981",
       view: "search" as View,
-      subtext: "Search full index",
-    },
-    {
-      id: "entities",
-      label: "Entities Discovered",
-      value: (data.entity_count || 0).toLocaleString(),
-      icon: "👥",
-      color: "#0ea5e9",
-      bgGrad: "linear-gradient(135deg, rgba(14, 165, 233, 0.15) 0%, rgba(14, 165, 233, 0.03) 100%)",
-      borderColor: "rgba(14, 165, 233, 0.3)",
-      view: "entities" as View,
-      subtext: "Profile participants",
-    },
-    {
-      id: "deleted",
-      label: "Deleted Recovered",
-      value: data.deleted_recovered.toLocaleString(),
-      icon: "🗑️",
-      color: "#f43f5e",
-      bgGrad: "linear-gradient(135deg, rgba(244, 63, 94, 0.15) 0%, rgba(244, 63, 94, 0.03) 100%)",
-      borderColor: "rgba(244, 63, 94, 0.3)",
-      view: "soft_deleted" as View,
-      subtext: "Carved & purged items",
     },
     {
       id: "findings",
-      label: "Security Findings",
+      label: "Threat Findings",
       value: totalFindings.toLocaleString(),
-      icon: "🚨",
-      color: totalFindings > 0 ? "#f59e0b" : "#10b981",
-      bgGrad: totalFindings > 0
-        ? "linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(245, 158, 11, 0.03) 100%)"
-        : "linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(16, 185, 129, 0.03) 100%)",
-      borderColor: totalFindings > 0 ? "rgba(245, 158, 11, 0.3)" : "rgba(16, 185, 129, 0.3)",
+      detail:
+        totalFindings > 0
+          ? `${criticalCount} critical · ${highCount} high`
+          : "No active anomalies",
+      accent: criticalCount > 0 ? "#ef4444" : totalFindings > 0 ? "#f59e0b" : "#10b981",
       view: "findings" as View,
-      subtext: totalFindings > 0 ? "Inspect threat matrix" : "No open threats",
+    },
+    {
+      id: "deleted",
+      label: "Deleted / Carved",
+      value: data.deleted_recovered.toLocaleString(),
+      detail: "Soft-deleted & trash items",
+      accent: data.deleted_recovered > 0 ? "#f43f5e" : "#64748b",
+      view: "soft_deleted" as View,
+    },
+    {
+      id: "entities",
+      label: "Unique Entities",
+      value: (data.entity_count || 0).toLocaleString(),
+      detail: "Correspondents & aliases",
+      accent: "#38bdf8",
+      view: "entities" as View,
     },
     {
       id: "evidence",
-      label: "Evidence Vault",
+      label: "Evidence Sources",
       value: data.evidence_count.toLocaleString(),
-      icon: "📁",
-      color: "#10b981",
-      bgGrad: "linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(16, 185, 129, 0.03) 100%)",
-      borderColor: "rgba(16, 185, 129, 0.3)",
+      detail: "SHA-256 sealed containers",
+      accent: "#10b981",
       view: "evidence" as View,
-      subtext: "Container sources",
     },
   ];
 
@@ -71,63 +71,79 @@ export function DashboardKpis({ data, totalFindings, onNavigate }: Props) {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+        gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
         gap: 12,
-        marginBottom: 16,
+        marginBottom: 18,
       }}
     >
-      {kpis.map((kpi) => (
-        <div
-          key={kpi.id}
-          className="tr-click"
-          onClick={() => onNavigate(kpi.view)}
+      {cards.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          onClick={() => onNavigate(c.view)}
           style={{
-            background: kpi.bgGrad,
-            border: `1px solid ${kpi.borderColor}`,
+            textAlign: "left",
+            background: "linear-gradient(180deg, rgba(22, 31, 48, 0.88) 0%, rgba(15, 22, 35, 0.94) 100%)",
+            border: "1px solid rgba(148, 163, 184, 0.14)",
+            borderTop: `2.5px solid ${c.accent}`,
             borderRadius: "var(--r-md)",
-            padding: "16px 14px",
+            padding: "14px 16px",
             cursor: "pointer",
-            transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
-            position: "relative",
-            overflow: "hidden",
+            transition: "transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease",
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.transform = "translateY(-3px)";
-            e.currentTarget.style.boxShadow = `0 8px 24px -4px ${kpi.color}33`;
+            e.currentTarget.style.transform = "translateY(-2px)";
+            e.currentTarget.style.borderColor = `${c.accent}88`;
+            e.currentTarget.style.boxShadow = "0 10px 22px rgba(0, 0, 0, 0.3)";
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.transform = "translateY(0)";
+            e.currentTarget.style.borderColor = "rgba(148, 163, 184, 0.14)";
+            e.currentTarget.style.borderTopColor = c.accent;
             e.currentTarget.style.boxShadow = "none";
           }}
         >
-          <div className="row between mb-2" style={{ alignItems: "center" }}>
-            <span style={{ fontSize: 18 }}>{kpi.icon}</span>
-            <span style={{ fontSize: 10, fontWeight: 700, color: kpi.color, textTransform: "uppercase" }}>
-              Explore →
+          <div className="row between" style={{ alignItems: "center", marginBottom: 8 }}>
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                letterSpacing: "0.05em",
+                textTransform: "uppercase",
+                color: "var(--text-2)",
+              }}
+            >
+              {c.label}
             </span>
+            <span style={{ fontSize: 12, color: c.accent, fontWeight: 700 }}>↗</span>
+          </div>
+
+          <div
+            className="mono"
+            style={{
+              fontSize: 26,
+              fontWeight: 800,
+              lineHeight: 1.1,
+              color: "var(--text-0)",
+              fontVariantNumeric: "tabular-nums",
+              marginBottom: 6,
+            }}
+          >
+            {c.value}
           </div>
 
           <div
             style={{
-              fontSize: 26,
-              fontWeight: 800,
-              color: kpi.color,
-              lineHeight: 1.1,
-              fontFamily: "var(--mono)",
-              marginBottom: 4,
+              fontSize: 11.5,
+              color: "var(--text-3)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
             }}
           >
-            {kpi.value}
+            {c.detail}
           </div>
-
-          <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-1)" }}>
-            {kpi.label}
-          </div>
-
-          <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2 }}>
-            {kpi.subtext}
-          </div>
-        </div>
+        </button>
       ))}
     </div>
   );

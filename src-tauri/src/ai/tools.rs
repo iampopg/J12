@@ -1,8 +1,8 @@
 use tauri::State;
 use crate::AppState;
 use super::types::{
-    CaseStats, SearchQuery, EmailResult, AuthResults, EntityData, TimelineEvent,
-    FindingData, ToolRiskLevel, ToolDefinition, ToolParameter, EvidenceGatewayPolicy,
+    CaseStats, SearchQuery, EmailResult, AuthResults, EntityData,
+    ToolRiskLevel, ToolDefinition, ToolParameter, EvidenceGatewayPolicy,
     InvestigationBudget
 };
 

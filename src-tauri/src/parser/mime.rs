@@ -9,7 +9,8 @@ pub fn parse_multipart(body: &str, boundary: &str) -> (Option<String>, Option<St
     let delimiter = format!("--{}", boundary);
     let parts: Vec<&str> = body.split(&delimiter).collect();
     
-    for part in &parts {
+    // Skip index 0 (MIME preamble before the first --boundary)
+    for part in parts.iter().skip(1) {
         let part = part.trim_start_matches("\r\n").trim_start_matches("\n");
         if part.is_empty() || part.starts_with("--") {
             continue;
@@ -41,6 +42,7 @@ pub fn parse_multipart(body: &str, boundary: &str) -> (Option<String>, Option<St
         let mut part_filename = None;
         let mut part_name = None;
         let mut is_inline = false;
+        let mut is_explicit_attachment = false;
         
         for line in &unfolded {
             if let Some((key, value)) = line.split_once(':') {
@@ -60,6 +62,9 @@ pub fn parse_multipart(body: &str, boundary: &str) -> (Option<String>, Option<St
                         if disp_lower.contains("inline") {
                             is_inline = true;
                         }
+                        if disp_lower.contains("attachment") {
+                            is_explicit_attachment = true;
+                        }
                         if let Some(f) = extract_param_value(value, "filename").or_else(|| extract_param_value(value, "filename*")) {
                             part_filename = Some(decode_mime_word(&clean_rfc2231_param(&f)));
                         }
@@ -76,6 +81,8 @@ pub fn parse_multipart(body: &str, boundary: &str) -> (Option<String>, Option<St
         } else {
             body_content.as_bytes().to_vec()
         };
+
+        let has_explicit_name = part_filename.is_some() || part_name.is_some();
         
         if part_content_type.starts_with("multipart/") {
             let inner_boundary = extract_boundary(&raw_content_type)
@@ -86,34 +93,46 @@ pub fn parse_multipart(body: &str, boundary: &str) -> (Option<String>, Option<St
                 if let Some(h) = h { html_parts.push(h); }
                 attachments.extend(a);
             }
-        } else if part_content_type.starts_with("text/plain") && part_filename.is_none() && part_name.is_none() && !is_inline {
-            text_parts.push(String::from_utf8_lossy(&decoded).to_string());
-        } else if part_content_type.starts_with("text/html") && part_filename.is_none() && part_name.is_none() && !is_inline {
-            html_parts.push(String::from_utf8_lossy(&decoded).to_string());
+        } else if (part_content_type.is_empty() || part_content_type.starts_with("text/plain") || part_content_type == "text/enriched")
+            && !has_explicit_name
+            && !is_explicit_attachment
+        {
+            let txt = String::from_utf8_lossy(&decoded).to_string();
+            if !txt.trim().is_empty() {
+                text_parts.push(txt);
+            }
+        } else if (part_content_type.starts_with("text/html") || part_content_type == "text/watch-html")
+            && !has_explicit_name
+            && !is_explicit_attachment
+        {
+            let html = String::from_utf8_lossy(&decoded).to_string();
+            if !html.trim().is_empty() {
+                html_parts.push(html);
+            }
+        } else if part_content_type == "text/x-amp-html" && !has_explicit_name && !is_explicit_attachment {
+            // Skip duplicate Gmail AMP alternative body part so it is never saved as attachment.bin
+            continue;
         } else if part_content_type.starts_with("image/") || part_content_type.starts_with("application/") 
                || part_content_type.starts_with("audio/") || part_content_type.starts_with("video/")
-               || part_content_type.starts_with("message/") || part_filename.is_some() || part_name.is_some() {
+               || part_content_type.starts_with("message/") || part_content_type == "text/calendar"
+               || has_explicit_name || is_explicit_attachment {
+            if decoded.is_empty() && !has_explicit_name {
+                continue;
+            }
             let filename = part_filename.or(part_name).or_else(|| {
-                let ext = match part_content_type.as_str() {
-                    "image/jpeg" | "image/jpg" => "jpg",
-                    "image/png" => "png",
-                    "image/gif" => "gif",
-                    "application/pdf" => "pdf",
-                    "application/zip" => "zip",
-                    "application/msword" => "doc",
-                    _ => "bin",
+                let ext = infer_extension(&part_content_type, &decoded);
+                let prefix = if is_inline && part_content_type.starts_with("image/") {
+                    "inline_image"
+                } else if part_content_type == "text/calendar" {
+                    "invite"
+                } else if part_content_type == "message/rfc822" {
+                    "forwarded_message"
+                } else {
+                    "attachment"
                 };
-                Some(format!("attachment_{}.{}", attachments.len() + 1, ext))
+                Some(format!("{}_{}.{}", prefix, attachments.len() + 1, ext))
             });
             
-            attachments.push(RawAttachment {
-                filename,
-                content_type: part_content_type,
-                data: decoded,
-                is_inline,
-            });
-        } else if !decoded.is_empty() {
-            let filename = part_filename.or(part_name);
             attachments.push(RawAttachment {
                 filename,
                 content_type: part_content_type,
@@ -287,4 +306,53 @@ fn percent_decode_str(s: &str) -> String {
         i += 1;
     }
     String::from_utf8_lossy(&out).to_string()
+}
+
+fn infer_extension(mime_type: &str, data: &[u8]) -> &'static str {
+    match mime_type {
+        "image/jpeg" | "image/jpg" => return "jpg",
+        "image/png" => return "png",
+        "image/gif" => return "gif",
+        "image/webp" => return "webp",
+        "image/svg+xml" => return "svg",
+        "application/pdf" => return "pdf",
+        "application/zip" | "application/x-zip-compressed" => return "zip",
+        "application/msword" => return "doc",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => return "docx",
+        "application/vnd.ms-excel" => return "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => return "xlsx",
+        "application/pgp-signature" => return "asc",
+        "application/pkcs7-signature" => return "p7s",
+        "text/calendar" => return "ics",
+        "message/rfc822" => return "eml",
+        "message/delivery-status" => return "txt",
+        _ => {}
+    }
+    if data.starts_with(b"%PDF") {
+        "pdf"
+    } else if data.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "png"
+    } else if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "jpg"
+    } else if data.starts_with(b"GIF8") {
+        "gif"
+    } else if data.starts_with(b"PK\x03\x04") {
+        "zip"
+    } else {
+        "bin"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_inline_body_parts_are_not_saved_as_attachment_bin() {
+        let raw = "This is a MIME preamble\r\n\r\nPreamble text\r\n--BND\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Disposition: inline\r\n\r\nHello plain body\r\n--BND\r\nContent-Type: text/html; charset=utf-8\r\nContent-Disposition: inline\r\n\r\n<p>Hello HTML</p>\r\n--BND\r\nContent-Type: text/x-amp-html; charset=utf-8\r\n\r\n<p>AMP duplicate</p>\r\n--BND--\r\n";
+        let (txt, html, atts) = parse_multipart(raw, "BND");
+        assert!(txt.unwrap_or_default().contains("Hello plain body"));
+        assert!(html.unwrap_or_default().contains("<p>Hello HTML</p>"));
+        assert_eq!(atts.len(), 0);
+    }
 }

@@ -61,7 +61,7 @@ pub async fn dashboard(state: State<'_, AppState>, input: Value) -> Result<Dashb
 
     let db = state.db.lock().await;
 
-    let (te, de, he, ta, tf, cf, hf, mf, lf, inbox_c, important_c, sent_c, drafts_c, spam_c, other_c, top_correspondents, entity_c, ev_count) = if let Some(ref ev_id) = evidence_id {
+    let (te, de, he, _ta, tf, cf, hf, mf, lf, inbox_c, important_c, sent_c, drafts_c, spam_c, other_c, top_correspondents, entity_c, ev_count) = if let Some(ref ev_id) = evidence_id {
         let te: i64 = db.conn.query_row("SELECT COUNT(*) FROM emails WHERE case_id=?1 AND evidence_id=?2", rusqlite::params![&cid, ev_id], |r| r.get(0)).unwrap_or(0);
         let de: i64 = db.conn.query_row("SELECT COUNT(*) FROM emails WHERE case_id=?1 AND evidence_id=?2 AND (is_deleted=1 OR deleted_recovered=1)", rusqlite::params![&cid, ev_id], |r| r.get(0)).unwrap_or(0);
         let he: i64 = db.conn.query_row("SELECT COUNT(*) FROM emails WHERE case_id=?1 AND evidence_id=?2 AND risk_score>50", rusqlite::params![&cid, ev_id], |r| r.get(0)).unwrap_or(0);

@@ -1,8 +1,8 @@
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { J12Logo } from "../components/J12Logo";
-import { ExaminerProfileButton } from "../components/ExaminerProfileButton";
 import { FooterSignature } from "../components/FooterSignature";
+import { AboutModal } from "../components/AboutModal";
 
 interface Case {
   id: string;
@@ -15,6 +15,9 @@ interface Case {
   target_organization: string | null;
   investigation_type: string;
   working_dir: string | null;
+  examiner_name?: string | null;
+  examiner_badge?: string | null;
+  examiner_agency?: string | null;
   created_at: string;
 }
 
@@ -22,6 +25,7 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
   const [cases, setCases] = useState<Case[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const [createErr, setCreateErr] = useState<string | null>(null);
   const [sysFolders, setSysFolders] = useState<{
     documents?: string | null;
@@ -34,6 +38,9 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
     title: "",
     case_number: "",
     description: "",
+    examiner_name: "",
+    examiner_badge: "",
+    examiner_agency: "",
     target_email: "",
     target_name: "",
     target_organization: "",
@@ -86,6 +93,9 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
           title: form.title,
           case_number: form.case_number || null,
           description: form.description || null,
+          examiner_name: form.examiner_name || null,
+          examiner_badge: form.examiner_badge || null,
+          examiner_agency: form.examiner_agency || null,
           target_email: form.target_email || null,
           target_name: form.target_name || null,
           target_organization: form.target_organization || null,
@@ -97,7 +107,10 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
       setForm({ 
         title: "", 
         case_number: "", 
-        description: "", 
+        description: "",
+        examiner_name: "",
+        examiner_badge: "",
+        examiner_agency: "",
         target_email: "", 
         target_name: "", 
         target_organization: "", 
@@ -131,8 +144,18 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
         <div className="brand">
           <J12Logo size={32} showText={true} />
         </div>
-        <div className="row gap-4" style={{ alignItems: "center" }}>
-          <ExaminerProfileButton />
+        <div className="row gap-2" style={{ alignItems: "center" }}>
+          <span className="muted" style={{ fontSize: 12 }}>
+            {cases.length} {cases.length === 1 ? "Case" : "Cases"}
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setShowAbout(true)}
+            style={{ fontSize: 12 }}
+          >
+            ⓘ About &amp; GitHub
+          </button>
         </div>
       </header>
 
@@ -237,8 +260,29 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
                 </span>
               </div>
 
-              <div style={{ margin: "20px 0", padding: "16px", background: "var(--bg-3)", borderRadius: "var(--r-md)" }}>
-                <h4 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-1)", marginBottom: 16 }}>Target / Subject Information</h4>
+              <div style={{ margin: "16px 0", padding: "14px 16px", background: "var(--bg-3)", borderRadius: "var(--r-md)" }}>
+                <h4 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-1)", marginBottom: 12 }}>Assigned Investigator / Examiner</h4>
+                <div className="grid-2">
+                  <div className="field">
+                    <label className="label">Investigator Full Name *</label>
+                    <input className="input" required placeholder="e.g. Alex Rivera" value={form.examiner_name}
+                      onChange={(e) => setForm({ ...form, examiner_name: e.target.value })} />
+                  </div>
+                  <div className="field">
+                    <label className="label">Badge / Examiner ID</label>
+                    <input className="input" placeholder="e.g. DFIR-104" value={form.examiner_badge}
+                      onChange={(e) => setForm({ ...form, examiner_badge: e.target.value })} />
+                  </div>
+                </div>
+                <div className="field" style={{ marginTop: 10 }}>
+                  <label className="label">Unit / Agency / Organization</label>
+                  <input className="input" placeholder="e.g. Incident Response Team / Digital Forensics Lab" value={form.examiner_agency}
+                    onChange={(e) => setForm({ ...form, examiner_agency: e.target.value })} />
+                </div>
+              </div>
+
+              <div style={{ margin: "16px 0", padding: "14px 16px", background: "var(--bg-3)", borderRadius: "var(--r-md)" }}>
+                <h4 style={{ fontSize: 13, fontWeight: 600, color: "var(--text-1)", marginBottom: 12 }}>Target / Subject Information</h4>
                 <div className="grid-2">
                   <div className="field">
                     <label className="label">Target Email Address</label>
@@ -289,7 +333,14 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
                   <span className="badge badge-blue">{invTypeLabel(c.investigation_type)}</span>
                 </div>
                 <h3 style={{ fontSize: 16, fontWeight: 600, color: "var(--text-0)", marginBottom: 6 }}>{c.title}</h3>
-                {c.case_number && <p className="mono muted" style={{ fontSize: 12, marginBottom: 8 }}>{c.case_number}</p>}
+                {c.case_number && <p className="mono muted" style={{ fontSize: 12, marginBottom: 6 }}>{c.case_number}</p>}
+                {c.examiner_name && (
+                  <div style={{ fontSize: 12, color: "var(--text-1)", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
+                    <span>👤</span>
+                    <strong>{c.examiner_name}</strong>
+                    {c.examiner_badge && <span className="mono muted" style={{ fontSize: 11 }}>({c.examiner_badge})</span>}
+                  </div>
+                )}
                 
                 {c.working_dir && (
                   <div style={{ fontSize: 11, fontFamily: "var(--mono)", color: "var(--text-3)", marginBottom: 8, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -320,6 +371,7 @@ export function CaseListPage({ onSelectCase }: { onSelectCase: (id: string) => v
         {/* Footer Signature & GitHub Star */}
         <FooterSignature style={{ marginTop: 40 }} />
       </div>
+      <AboutModal isOpen={showAbout} onClose={() => setShowAbout(false)} />
     </div>
   );
 }

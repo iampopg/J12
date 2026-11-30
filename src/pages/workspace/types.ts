@@ -9,6 +9,9 @@ export interface Case {
   target_organization: string | null;
   investigation_type: string;
   working_dir?: string | null;
+  examiner_name?: string | null;
+  examiner_badge?: string | null;
+  examiner_agency?: string | null;
 }
 
 export interface Evidence {

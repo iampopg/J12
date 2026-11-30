@@ -5,11 +5,15 @@ use std::path::Path;
 
 use crate::parser::RawEmail;
 
+pub mod client_formats;
 pub mod msg_reader;
 pub mod pst_props;
 pub mod pst_reader;
+pub mod sqlite_mail;
 
+pub use client_formats::parse_olk_message;
 pub use msg_reader::parse_msg;
+pub use sqlite_mail::parse_sqlite_mail_store;
 
 /// PST/OST parser supporting both Unicode (Outlook 2003–2024+) and ANSI (Outlook 97–2002) stores.
 pub struct PstParser;

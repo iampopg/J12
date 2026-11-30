@@ -5,8 +5,6 @@ pub mod eml;
 pub mod mbox;
 
 pub use types::*;
-pub use mime::*;
-pub use headers::*;
 pub use eml::*;
 pub use mbox::*;
 

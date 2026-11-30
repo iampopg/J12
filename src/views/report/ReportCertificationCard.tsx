@@ -1,13 +1,17 @@
-import { useExaminerProfile } from "../../auth";
+interface CertProps {
+  caseInfo?: {
+    examiner_name?: string | null;
+    examiner_badge?: string | null;
+    examiner_agency?: string | null;
+  };
+}
 
-export function ReportCertificationCard() {
-  const { profile } = useExaminerProfile();
-
-  const examinerName = profile.fullName || "Lead Forensic Examiner";
-  const examinerTitle = profile.title || "Senior Forensic Investigator";
-  const agency = profile.agency || "Digital Forensics & Incident Response Lab";
-  const badge = profile.badgeNumber || "DFIR-2026";
-  const certs = profile.certifications || "GCFA, EnCE, CCE";
+export function ReportCertificationCard({ caseInfo }: CertProps) {
+  const examinerName = caseInfo?.examiner_name?.trim() || "Assigned Investigator";
+  const agency = caseInfo?.examiner_agency?.trim() || "Forensic Investigation Unit";
+  const badge = caseInfo?.examiner_badge?.trim() || "N/A";
+  const examinerTitle = "Case Investigator / Examiner";
+  const certs = "ISO/IEC 27037 Verified";
 
   return (
     <div

@@ -1,4 +1,3 @@
-use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tokio::sync::Mutex;
 
@@ -46,6 +45,8 @@ fn main() {
             commands::open_files_dialog,
             commands::open_folder_dialog,
             commands::discover_local_mail_clients,
+            commands::list_mounted_targets,
+            commands::scan_target_for_mail_clients,
             commands::open_forensic_logs_folder,
             commands::get_case_audit_trail,
             commands::read_file,

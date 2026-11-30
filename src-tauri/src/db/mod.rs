@@ -112,9 +112,19 @@ pub fn detect_format(filename: &str) -> String {
         "pst" => return "pst".to_string(),
         "ost" => return "ost".to_string(),
         "emlx" => return "emlx".to_string(),
+        "olk15message" | "olk14message" => return "olk".to_string(),
+        "db" | "sqlite" | "sqlite3" => return "sqlite_mail".to_string(),
         "zip" => return "zip".to_string(),
-        "dat" => return "tnef".to_string(),
+        "dat" => {
+            if lower.contains("mail_") {
+                return "sqlite_mail".to_string();
+            }
+            return "tnef".to_string();
+        }
         _ => {}
+    }
+    if lower == "envelope index" || lower == "manifest.db" {
+        return "sqlite_mail".to_string();
     }
     if lower.contains("mbox") || lower.contains("inbox") || lower.contains("sent") || lower.contains("mailbox") {
         return "mbox".to_string();

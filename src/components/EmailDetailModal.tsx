@@ -47,22 +47,24 @@ const PRESET_TAGS = [
   { name: "Reviewed", color: "#3b82f6" },
 ];
 
-export function EmailDetailModal({ email, onClose, titleSuffix = "Return", onTagsChanged }: Props) {
+export function EmailDetailModal({ email: propEmail, onClose, titleSuffix = "Return", onTagsChanged }: Props) {
+  const [hydratedEmail, setHydratedEmail] = useState<EmailModalData | null>(propEmail);
   const [attachments, setAttachments] = useState<CaseAttachmentItem[]>([]);
   const [_loadingAtts, setLoadingAtts] = useState<boolean>(false);
   const [tags, setTags] = useState<EmailTag[]>([]);
   const [customTag, setCustomTag] = useState<string>("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const email = hydratedEmail || propEmail;
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const loadTags = async () => {
-    if (!email?.id) return;
+  const loadTags = async (targetId: string) => {
     try {
-      const res = await invoke<EmailTag[]>("email_tags_list", { email_id: email.id });
+      const res = await invoke<EmailTag[]>("email_tags_list", { email_id: targetId });
       setTags(res || []);
     } catch (e) {
       console.error("Failed to load email tags:", e);
@@ -70,7 +72,8 @@ export function EmailDetailModal({ email, onClose, titleSuffix = "Return", onTag
   };
 
   useEffect(() => {
-    if (!email?.id) {
+    setHydratedEmail(propEmail);
+    if (!propEmail?.id) {
       setAttachments([]);
       setTags([]);
       return;
@@ -79,7 +82,17 @@ export function EmailDetailModal({ email, onClose, titleSuffix = "Return", onTag
     let isMounted = true;
     setLoadingAtts(true);
 
-    invoke<any[]>("email_attachments", { input: { email_id: email.id } })
+    if (!propEmail.body_text && !propEmail.body_html) {
+      invoke<EmailModalData | null>("email_get", { input: { id: propEmail.id } })
+        .then((full) => {
+          if (isMounted && full) {
+            setHydratedEmail((prev) => ({ ...(prev || propEmail), ...full }));
+          }
+        })
+        .catch((err) => console.error("Failed to hydrate email body:", err));
+    }
+
+    invoke<any[]>("email_attachments", { input: { email_id: propEmail.id } })
       .then((res) => {
         if (isMounted) {
           setAttachments(res || []);
@@ -92,12 +105,12 @@ export function EmailDetailModal({ email, onClose, titleSuffix = "Return", onTag
         if (isMounted) setLoadingAtts(false);
       });
 
-    loadTags();
+    loadTags(propEmail.id);
 
     return () => {
       isMounted = false;
     };
-  }, [email?.id]);
+  }, [propEmail?.id]);
 
   if (!email) return null;
 
@@ -121,7 +134,7 @@ export function EmailDetailModal({ email, onClose, titleSuffix = "Return", onTag
         });
         showToast(`✓ Tagged as: ${tagName}`);
       }
-      await loadTags();
+      await loadTags(email.id);
       onTagsChanged?.();
     } catch (err: any) {
       showToast(`❌ Error updating tag: ${err}`);

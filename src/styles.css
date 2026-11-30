@@ -371,3 +371,29 @@ table, .table { width: 100%; border-collapse: collapse; }
   code, pre, .mono { font-family: 'Courier New', Courier, monospace !important; font-size: 8.5pt !important; color: #334155 !important; word-break: break-all !important; }
   .report-section { page-break-inside: avoid; margin-bottom: 28px !important; }
 }
+
+/* Print / PDF Pagination for Multi-Page J12 Investigation Report */
+@media print {
+  .topbar,
+  .sidebar,
+  .report-no-print {
+    display: none !important;
+  }
+  .app,
+  .body,
+  .content {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #0b1120 !important;
+  }
+  .j12-report-page {
+    page-break-after: always;
+    break-after: page;
+    margin: 0 auto !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

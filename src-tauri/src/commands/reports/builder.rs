@@ -1,5 +1,3 @@
-use std::fs;
-use std::path::PathBuf;
 use chrono::Utc;
 use serde_json::Value;
 use tauri::State;
@@ -29,7 +27,8 @@ pub async fn generate_report_data(state: State<'_, AppState>, input: Value) -> R
 
     let case: Case = db.conn.query_row(
         "SELECT id, title, case_number, description, status,
-                target_email, target_name, target_organization, investigation_type, working_dir, created_at, updated_at
+                target_email, target_name, target_organization, investigation_type, working_dir,
+                examiner_name, examiner_badge, examiner_agency, created_at, updated_at
          FROM cases WHERE id = ?1",
         [&case_id],
         |row| {
@@ -45,8 +44,11 @@ pub async fn generate_report_data(state: State<'_, AppState>, input: Value) -> R
                 target_organization: row.get(7)?,
                 investigation_type: row.get(8)?,
                 working_dir: row.get(9)?,
-                created_at: parse_dt(&row.get::<_, String>(10)?),
-                updated_at: parse_dt(&row.get::<_, String>(11)?),
+                examiner_name: row.get(10)?,
+                examiner_badge: row.get(11)?,
+                examiner_agency: row.get(12)?,
+                created_at: parse_dt(&row.get::<_, String>(13)?),
+                updated_at: parse_dt(&row.get::<_, String>(14)?),
             })
         },
     ).map_err(|e| format!("Case not found: {}", e))?;
@@ -389,11 +391,14 @@ pub async fn generate_report_data(state: State<'_, AppState>, input: Value) -> R
         }))
     }).map_err(|e| e.to_string())?.filter_map(|r| r.ok()).collect::<Vec<_>>();
 
+    let case_examiner = case.examiner_name.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Assigned Investigator".to_string());
     let case_obj = serde_json::json!({
         "id": case.id,
         "title": case.title,
         "case_number": case.case_number,
-        "examiner_name": "Senior Forensic Examiner",
+        "examiner_name": case_examiner,
+        "examiner_badge": case.examiner_badge,
+        "examiner_agency": case.examiner_agency,
         "investigation_type": case.investigation_type,
         "description": case.description,
         "status": case.status,
@@ -405,6 +410,13 @@ pub async fn generate_report_data(state: State<'_, AppState>, input: Value) -> R
         "updated_at": case.updated_at.to_rfc3339(),
     });
 
+    let ext = super::extended_data::collect_extended_dossier_data(&db.conn, &case_id, evidence_id.as_deref());
+    let final_ledger = if key_messages_ledger.is_empty() {
+        ext.fallback_messages
+    } else {
+        key_messages_ledger
+    };
+
     let email_stats_obj = serde_json::json!({
         "total": email_stats.0,
         "inbox": email_stats.1,
@@ -413,6 +425,8 @@ pub async fn generate_report_data(state: State<'_, AppState>, input: Value) -> R
         "spam": email_stats.4,
         "high_risk": email_stats.5,
         "total_attachments": att_count,
+        "date_from": ext.date_from,
+        "date_to": ext.date_to,
     });
 
     Ok(serde_json::json!({
@@ -424,12 +438,16 @@ pub async fn generate_report_data(state: State<'_, AppState>, input: Value) -> R
         "email_stats": email_stats_obj,
         "email_statistics": email_stats_obj,
         "folder_breakdown": folder_breakdown,
-        "key_messages_ledger": key_messages_ledger,
+        "key_messages_ledger": final_ledger,
         "attachments_manifest": attachments_manifest,
         "findings": findings_summary,
+        "entities": ext.entities,
+        "artifacts": ext.artifacts,
+        "case_notes": ext.case_notes,
+        "tagged_emails": ext.tagged_emails,
         "chain_of_custody": custody_events,
         "custody_chain": custody_events,
         "generated_at": Utc::now().to_rfc3339(),
-        "tool_version": "J12 Email Forensic Suite v0.2.0 (Standards: NIST SP 800-86 / ISO/IEC 27037)",
+        "tool_version": "J12 Email Forensic Suite v0.2.1 (Standards: NIST SP 800-86 / ISO/IEC 27037)",
     }))
 }

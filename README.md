@@ -55,54 +55,33 @@ J12 is a desktop application for email forensic investigation. It ingests mailbo
 
 ## Features
 
-### Evidence Acquisition
-- **File Import:** EML, MBOX, PST, OST, MSG, EMLX, TNEF formats
-- **IMAP:** Live mailbox acquisition with streaming
-- **POP3:** Legacy mailbox support
-- **Forensic Imaging:** Disk imaging support (UI placeholder)
+### Evidence Acquisition & Extraction
+- **Container & Archive Import:** Native pure-Rust `.PST`, `.OST`, `.MSG`, `.MBOX`, `.EML`, `.EMLX`, `.OLK15Message` (Outlook for Mac), Maildir (`cur`/`new`), and `.ZIP` archives (multi-file select, folder batch import, and OS drag-and-drop)
+- **Workstation, Mounted Disk Image & Mobile Scanner:** Scans live workstations, mounted `.E01`/`.DD`/`.VHD` drives & KAPE triage folders (`Users/<custodian>`), and mobile extractions/backups across **Windows, macOS, Linux, Android, and iOS** (Outlook, Thunderbird, Apple Mail, Evolution, KMail, eM Client, Android Gmail/Samsung/K-9 SQLite, and unencrypted iOS `Manifest.db` backups)
+- **Live Cloud / Server Streaming:** Incremental IMAP & POP3 TLS streaming with automatic deduplication
 
-### Forensic Analysis
-- **Header Analysis:** Received chain, timing anomalies, hop analysis
-- **Authentication:** SPF, DKIM, DMARC, ARC verification
-- **Spoofing Detection:** Display name spoofing, domain impersonation
-- **Risk Scoring:** 0-100 score based on multiple factors
-- **Entity Extraction:** Automatic people/organization identification
+### Forensic & BEC Threat Analysis
+- **BEC & Payment Diversion Engine:** Typosquat / homoglyph cousin-domain detection (even when SPF/DKIM pass), Reply-To financial thread hijacking, wire/IBAN urgency lures, and auto-forwarding rule header detection
+- **Header & Auth Forensics:** `Received` hop chain reconstruction, clock-skew anomalies, and SPF/DKIM/DMARC/ARC verification
+- **OPSEC Safe Viewer:** Sandboxed HTML email viewer blocking remote tracking pixels by default
 
-### Investigation Tools
-- **Advanced Search:** 14+ search operators, filters
-- **Entity Profiles:** Communication patterns, relationships
-- **Timeline:** Chronological event visualization
-- **Communication Graph:** Network relationship mapping
-- **Artifacts Hub:** 12 domains, 80+ app signatures
+### Investigation Workbenches
+- **Command Dashboard:** Real-time message velocity & high-risk timeline chart, proportional folder distribution, and BEC threat radar
+- **Advanced Search (`⌘K` / `Ctrl+K`):** Sub-millisecond SQLite FTS5 inverted index with 1-click BEC/Phishing playbooks and structured DFIR operators (`risk:critical`, `risk:high`, `is:deleted`, `has:attachment`, `from:`, `to:`, `subject:`)
+- **Entity Dive, Network Graph & Timeline:** Counterparty communication mapping, temporal spike analysis, and recovered deleted-mail inspection
+- **Artifacts & Attachments:** 12 artifact domains (IPs, URLs, crypto, banking, credentials, contacts), real binary MIME carving, and local OCR
 
-### AI Assistance
-- **Natural Language Search:** Ask questions in plain English
-- **Evidence Explanation:** AI explains forensic findings
-- **Investigation Planning:** Step-by-step investigation plans
-- **Timeline Analysis:** Pattern and anomaly detection
-- **Spoofing Analysis:** Deep email authentication analysis
-- **Attachment Triage:** Risk assessment for attachments
-- **Graph Analysis:** Communication pattern insights
-- **Entity Resolution:** Identify duplicate entities
-- **Anomaly Detection:** Unusual pattern identification
-- **Report Generation:** Automated report drafting
+### Multi-Page Forensic Dossier Reporting
+- **Belkasoft-Style Paginated Reports:** Dedicated J12 Cover Page (Page 1) with numbered Table of Contents and J12 seal on every page
+- **Complete Investigation Scope:** Per-case Investigator attribution, SHA-256 container provenance, folder hierarchy, BEC/security findings, extracted artifacts, entity network, carved attachment manifest, communications ledger, marked court exhibits, investigator notes, chain of custody, and sworn certification
+- **Offline Export:** Print/Save as PDF and standalone self-contained HTML dossier export
 
-### Court-Ready Reporting
-- **PDF Export:** Professional PDF reports
-- **12 Report Sections:** Executive summary, findings, timeline, etc.
-- **Exhibits:** Attach specific emails as evidence
-- **Chain of Custody:** Complete handling history
-- **Audit Log:** All actions logged with timestamps
-
-## Quick Start
+## Quick Start (Build from Source)
 
 ### Prerequisites
 
 - **Node.js** 20+ and npm 10+
-- **Rust** 1.70+ (install via [rustup](https://rustup.rs/))
-- **Tauri CLI** (`cargo install tauri-cli`)
-
-See [Installation Guide](docs/INSTALLATION.md) for platform-specific requirements.
+- **Rust** stable toolchain (install via [rustup](https://rustup.rs/))
 
 ### Development Setup
 
@@ -111,11 +90,14 @@ See [Installation Guide](docs/INSTALLATION.md) for platform-specific requirement
 git clone https://github.com/iampopg/J12.git
 cd J12
 
-# Install frontend dependencies
-cd frontend && npm install && cd ..
+# Install dependencies
+npm install
 
-# Run in development mode
-cd frontend && cargo tauri dev
+# Launch the native desktop application in development mode
+npm run app:dev
+
+# Build production installers (.exe / .msi / .dmg / .AppImage / .deb)
+npm run app:build
 ```
 
 ### Default Credentials

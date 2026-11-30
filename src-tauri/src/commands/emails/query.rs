@@ -66,7 +66,10 @@ pub async fn email_list(state: State<'_, AppState>, input: EmailListInput) -> Re
 pub async fn email_get(state: State<'_, AppState>, input: Value) -> Result<Option<EmailMessage>, String> {
     let email_id = input["id"].as_str()
         .or_else(|| input["email_id"].as_str())
-        .or_else(|| input["case_id"].as_str())
+        .or_else(|| input["emailId"].as_str())
+        .or_else(|| input["input"]["id"].as_str())
+        .or_else(|| input["input"]["email_id"].as_str())
+        .or_else(|| input["input"]["emailId"].as_str())
         .or_else(|| input.as_str())
         .unwrap_or("")
         .to_string();
@@ -260,7 +263,7 @@ pub async fn emails_by_date(state: State<'_, AppState>, input: Value) -> Result<
 
     let emails = if let Some(ev_id) = evidence_id {
         let mut stmt = db.conn.prepare(
-            "SELECT id,evidence_id,case_id,message_id,from_addr,from_display,to_addrs,cc_addrs,subject,date_sent,date_sent_utc,folder_name,folder_category,is_deleted,deleted_recovered,risk_score,flags
+            "SELECT id,evidence_id,case_id,message_id,from_addr,from_display,to_addrs,cc_addrs,subject,date_sent,date_sent_utc,folder_name,folder_category,is_deleted,deleted_recovered,risk_score,flags,headers_raw,body_text,body_html
              FROM emails WHERE case_id=?1 AND evidence_id=?2 AND (date_sent_utc LIKE ?3 OR date_sent LIKE ?3) ORDER BY date_sent_utc ASC LIMIT 1000"
         ).map_err(|e| e.to_string())?;
 
@@ -269,9 +272,9 @@ pub async fn emails_by_date(state: State<'_, AppState>, input: Value) -> Result<
                 id: row.get(0)?, evidence_id: row.get(1)?, case_id: row.get(2)?, message_id: row.get(3)?,
                 from_addr: row.get(4)?, from_display: row.get(5)?, to_addrs: row.get(6)?, cc_addrs: row.get(7)?,
                 subject: row.get(8)?, date_sent: row.get(9)?, date_sent_utc: row.get(10)?,
-                headers_raw: None,
-                body_text: None,
-                body_html: None,
+                headers_raw: row.get(17)?,
+                body_text: row.get(18)?,
+                body_html: row.get(19)?,
                 folder_name: row.get(11)?, folder_category: row.get(12)?,
                 is_deleted: boolv(row, 13), deleted_recovered: boolv(row, 14), risk_score: u8v(row, 15), flags: row.get(16)?
             })
@@ -279,7 +282,7 @@ pub async fn emails_by_date(state: State<'_, AppState>, input: Value) -> Result<
         res
     } else {
         let mut stmt = db.conn.prepare(
-            "SELECT id,evidence_id,case_id,message_id,from_addr,from_display,to_addrs,cc_addrs,subject,date_sent,date_sent_utc,folder_name,folder_category,is_deleted,deleted_recovered,risk_score,flags
+            "SELECT id,evidence_id,case_id,message_id,from_addr,from_display,to_addrs,cc_addrs,subject,date_sent,date_sent_utc,folder_name,folder_category,is_deleted,deleted_recovered,risk_score,flags,headers_raw,body_text,body_html
              FROM emails WHERE case_id=?1 AND (date_sent_utc LIKE ?2 OR date_sent LIKE ?2) ORDER BY date_sent_utc ASC LIMIT 1000"
         ).map_err(|e| e.to_string())?;
 
@@ -288,9 +291,9 @@ pub async fn emails_by_date(state: State<'_, AppState>, input: Value) -> Result<
                 id: row.get(0)?, evidence_id: row.get(1)?, case_id: row.get(2)?, message_id: row.get(3)?,
                 from_addr: row.get(4)?, from_display: row.get(5)?, to_addrs: row.get(6)?, cc_addrs: row.get(7)?,
                 subject: row.get(8)?, date_sent: row.get(9)?, date_sent_utc: row.get(10)?,
-                headers_raw: None,
-                body_text: None,
-                body_html: None,
+                headers_raw: row.get(17)?,
+                body_text: row.get(18)?,
+                body_html: row.get(19)?,
                 folder_name: row.get(11)?, folder_category: row.get(12)?,
                 is_deleted: boolv(row, 13), deleted_recovered: boolv(row, 14), risk_score: u8v(row, 15), flags: row.get(16)?
             })
@@ -322,7 +325,7 @@ pub async fn emails_between(state: State<'_, AppState>, input: Value) -> Result<
     let e2_like = format!("%{}%", entity2);
 
     let mut stmt = db.conn.prepare(
-        "SELECT id,evidence_id,case_id,message_id,from_addr,from_display,to_addrs,cc_addrs,subject,date_sent,date_sent_utc,folder_name,folder_category,is_deleted,deleted_recovered,risk_score,flags
+        "SELECT id,evidence_id,case_id,message_id,from_addr,from_display,to_addrs,cc_addrs,subject,date_sent,date_sent_utc,folder_name,folder_category,is_deleted,deleted_recovered,risk_score,flags,headers_raw,body_text,body_html
          FROM emails 
          WHERE case_id=?1 AND (
            (from_addr LIKE ?2 AND (to_addrs LIKE ?3 OR cc_addrs LIKE ?3))
@@ -337,9 +340,9 @@ pub async fn emails_between(state: State<'_, AppState>, input: Value) -> Result<
             id: row.get(0)?, evidence_id: row.get(1)?, case_id: row.get(2)?, message_id: row.get(3)?,
             from_addr: row.get(4)?, from_display: row.get(5)?, to_addrs: row.get(6)?, cc_addrs: row.get(7)?,
             subject: row.get(8)?, date_sent: row.get(9)?, date_sent_utc: row.get(10)?,
-            headers_raw: None,
-            body_text: None,
-            body_html: None,
+            headers_raw: row.get(17)?,
+            body_text: row.get(18)?,
+            body_html: row.get(19)?,
             folder_name: row.get(11)?, folder_category: row.get(12)?,
             is_deleted: boolv(row, 13), deleted_recovered: boolv(row, 14), risk_score: u8v(row, 15), flags: row.get(16)?
         })

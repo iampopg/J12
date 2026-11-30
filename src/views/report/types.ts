@@ -19,31 +19,32 @@ export interface Exhibit {
 
 export interface ReportData {
   case_info: any;
-  methodology: any;
+  executive_summary?: string;
+  methodology?: any;
   custody_chain: any[];
   evidence_inventory: any[];
   findings: any[];
   entities?: any[];
+  artifacts?: any[];
+  case_notes?: any[];
+  tagged_emails?: any[];
   email_stats?: any;
-  hash_manifest: any[];
+  hash_manifest?: any[];
   target_profile?: any;
   folder_breakdown?: any[];
   attachments_manifest?: any[];
   key_messages_ledger?: any[];
+  generated_at?: string;
 }
 
 export const REPORT_SECTIONS: ReportSection[] = [
-  { id: "case_info", title: "1. Case Overview & Identification", description: "Case metadata, subject identity, examiner and agency information", enabled: true },
-  { id: "sources", title: "2. Evidence Sources & Provenance", description: "Container technical specs, file size in bytes, SHA-256 acquisition hashes", enabled: true },
-  { id: "exec_summary", title: "3. Executive Analytics & Volume Ledger", description: "Total email counts, sent/received/deleted metrics and temporal spans", enabled: true },
-  { id: "folders", title: "4. Mailbox Structure & Folder Hierarchy", description: "Breakdown of folders (Inbox, Sent, Deleted) with item tallies and date spans", enabled: true },
-  { id: "findings", title: "5. Security Findings & Tampering Matrix", description: "Full technical descriptions of spoofing, BEC, and risk anomalies", enabled: true },
-  { id: "target_dossier", title: "6. Subject Profile & Top Correspondents", description: "Primary case subject profile, discovered aliases, and entity matrix", enabled: true },
-  { id: "key_ledger", title: "7. Evidentiary & Flagged Email Ledger", description: "Itemized list of suspicious, high-risk, and recovered deleted messages", enabled: true },
-  { id: "attachments", title: "8. Attachments & File Artifacts", description: "Inventory of extracted attachment files, types, and cryptographic hashes", enabled: true },
-  { id: "exhibits", title: "9. Marked Court Exhibits", description: "Bookmarked emails entered into formal evidence record with annotations", enabled: true },
-  { id: "custody", title: "10. Chain of Custody & Audit Trail", description: "Step-by-step verification history and evidence handling log", enabled: true },
-  { id: "certification", title: "11. Methodology & Examiner Certification", description: "Forensic tool versioning, standards compliance, and sworn signature block", enabled: true },
+  { id: "case_info", title: "1. Executive Summary & Case Overview", description: "Case metadata, investigator attribution, subject identity, and volume metrics", enabled: true },
+  { id: "sources", title: "2. Evidence Sources & Folder Structure", description: "Cryptographic SHA-256 containers and complete mailbox folder hierarchy", enabled: true },
+  { id: "findings", title: "3. Security Findings, BEC & Spoofing Matrix", description: "All flagged BEC, cousin domain, authentication, and payload threats", enabled: true },
+  { id: "artifacts", title: "4. Extracted Artifacts & Entity Network", description: "IOCs, IPs, URLs, financial identifiers, and top correspondent graph", enabled: true },
+  { id: "attachments", title: "5. Carved Attachments & File Manifest", description: "Complete inventory of extracted files, MIME types, sizes, and SHA-256 hashes", enabled: true },
+  { id: "key_ledger", title: "6. Communications Ledger, Exhibits & Tags", description: "Evidentiary email ledger, court exhibits, and investigator-tagged messages", enabled: true },
+  { id: "custody", title: "7. Case Notes, Chain of Custody & Certification", description: "Investigator notes, immutable custody log, and sworn signature block", enabled: true },
 ];
 
 export function cleanDisplayName(name: string | null): string {

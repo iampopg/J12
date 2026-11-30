@@ -14,5 +14,3 @@ pub use auth::*;
 pub use spoofing::*;
 pub use attachments::*;
 pub use scoring::*;
-pub use doc_extractor::*;
-pub use ocr_engine::*;

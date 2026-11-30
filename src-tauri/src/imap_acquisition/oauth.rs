@@ -25,7 +25,7 @@ pub struct OAuthTokenResponse {
     pub scope: Option<String>,
 }
 
-pub async fn start_google_device_flow(client_id: &str, client_secret: &str) -> Result<DeviceCodeResponse, String> {
+pub async fn start_google_device_flow(client_id: &str, _client_secret: &str) -> Result<DeviceCodeResponse, String> {
     let client = reqwest::Client::new();
     let mut params = HashMap::new();
     params.insert("client_id", client_id);

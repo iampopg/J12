@@ -12,6 +12,7 @@ pub mod pop3;
 pub mod bookmarks;
 pub mod integrity;
 pub mod client_discovery;
+pub mod image_scanner;
 
 // Re-export all commands for main.rs invoke handler
 pub use cases::*;
@@ -27,3 +28,4 @@ pub use pop3::*;
 pub use bookmarks::*;
 pub use integrity::*;
 pub use client_discovery::*;
+pub use image_scanner::*;

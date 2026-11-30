@@ -10,6 +10,7 @@ pub struct Pop3Config {
     pub use_ssl: bool,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Pop3AcquisitionResult {
     pub total_found: u32,

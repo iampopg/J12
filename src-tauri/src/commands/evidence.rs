@@ -21,18 +21,25 @@ pub async fn evidence_upload(state: State<'_, AppState>, input: EvidenceUploadIn
         let (h256, h512, bytes) = super::client_discovery::compute_directory_hashes(&path)?;
         ("folder".to_string(), h256, h512, bytes)
     } else {
-        let fmt = detect_format(&filename);
+        let mut fmt = detect_format(&filename);
+        if fmt == "unknown" {
+            if let Some(sniffed) = pst::client_formats::sniff_extensionless_mail_file(&path) {
+                fmt = sniffed.to_string();
+            }
+        } else if pst::client_formats::is_sqlite_file(&path) && fmt != "sqlite_mail" {
+            fmt = "sqlite_mail".to_string();
+        }
         let sha256 = compute_sha256(&path).map_err(|e| e.to_string())?;
         let sha512 = compute_sha512(&path).map_err(|e| e.to_string())?;
         (fmt, sha256, sha512, meta.len())
     };
     let id = generate_id();
     let now = Utc::now();
-    let acq_by = "Examiner".to_string();
     let acq_mth = if meta.is_dir() { "folder_import".to_string() } else { "file_upload".to_string() };
     let desc = input.source_description.clone().unwrap_or_default();
 
     let db = state.db.lock().await;
+    let acq_by = get_case_examiner(&db.conn, &input.case_id);
     let now_str = now.to_rfc3339();
     db.conn.execute(
         "INSERT INTO evidence_items (id,case_id,filename,original_path,stored_path,format,sha256,sha512,size_bytes,source_description,acquired_by,acquired_at,acquisition_method,integrity_level,parse_status,message_count,deleted_recovered,created_at)
@@ -221,18 +228,28 @@ pub async fn parse_evidence(state: State<'_, AppState>, evidence_id: String) -> 
             "pst" | "ost" => pst::PstParser::parse(path),
             "msg" => pst::parse_msg(path),
             "emlx" => pst::parse_emlx(path),
+            "olk" | "olk15message" | "olk14message" => pst::parse_olk_message(path),
+            "sqlite_mail" | "db" | "sqlite" => pst::parse_sqlite_mail_store(path),
             "zip" => super::client_discovery::parse_zip_archive(path),
             "mbox" | "mbx" => parser::parse_mbox(path),
             "eml" => parser::parse_eml(path),
             _ => {
-                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-                match ext.as_str() {
-                    "pst" | "ost" => pst::PstParser::parse(path),
-                    "msg" => pst::parse_msg(path),
-                    "emlx" => pst::parse_emlx(path),
-                    "zip" => super::client_discovery::parse_zip_archive(path),
-                    "mbox" | "mbx" => parser::parse_mbox(path),
-                    _ => parser::parse_eml(path),
+                if pst::client_formats::is_sqlite_file(path) {
+                    pst::parse_sqlite_mail_store(path)
+                } else {
+                    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+                    match ext.as_str() {
+                        "pst" | "ost" => pst::PstParser::parse(path),
+                        "msg" => pst::parse_msg(path),
+                        "emlx" => pst::parse_emlx(path),
+                        "olk15message" | "olk14message" => pst::parse_olk_message(path),
+                        "zip" => super::client_discovery::parse_zip_archive(path),
+                        "mbox" | "mbx" => parser::parse_mbox(path),
+                        _ => match pst::client_formats::sniff_extensionless_mail_file(path) {
+                            Some("mbox") => parser::parse_mbox(path),
+                            _ => parser::parse_eml(path),
+                        },
+                    }
                 }
             }
         }

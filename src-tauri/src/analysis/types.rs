@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Analysis result for a single email
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AnalysisResult {
     pub email_id: String,

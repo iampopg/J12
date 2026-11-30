@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use sha2::{Sha256, Digest};
 
 /// Normalized email output from any parser
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct RawEmail {
     pub message_id: String,
@@ -48,6 +49,7 @@ pub struct RawAttachment {
 }
 
 /// Compute SHA-256 hash of data
+#[allow(dead_code)]
 pub fn sha256_data(data: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(data);

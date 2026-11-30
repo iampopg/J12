@@ -186,6 +186,7 @@ pub fn detect_spoofing(
 }
 
 /// Detect deep content threats including BEC wire fraud, lookalike domains, reply-to hijacks, and forwarding rules
+#[allow(dead_code)]
 pub fn detect_content_threats(
     from_addr: &str,
     from_display: Option<&str>,

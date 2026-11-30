@@ -18,6 +18,10 @@ pub async fn case_create(state: State<'_, AppState>, input: CaseCreateInput) -> 
     let target_org = input.target_organization.clone().unwrap_or_default();
     let inv_type = input.investigation_type.clone().unwrap_or_else(|| "general".to_string());
     let owner_id = input.owner_id.clone().unwrap_or_else(|| "admin".to_string());
+    let examiner_name = input.examiner_name.clone().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let examiner_badge = input.examiner_badge.clone().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let examiner_agency = input.examiner_agency.clone().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let actor = examiner_name.clone().unwrap_or_else(|| "Investigator".to_string());
     let raw_working_dir = input.working_dir.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| {
         if let Some(doc_dir) = dirs::document_dir() {
             doc_dir.join("J12_Cases").join(&cn).to_string_lossy().to_string()
@@ -38,23 +42,23 @@ pub async fn case_create(state: State<'_, AppState>, input: CaseCreateInput) -> 
     }
     
     db.conn.execute(
-        "INSERT INTO cases (id,title,case_number,investigation_type,description,status,target_email,target_name,target_organization,working_dir,created_at,updated_at,owner_id)
-         VALUES (?1,?2,?3,?4,?5,'open',?6,?7,?8,?9,?10,?10,?11)",
-        rusqlite::params![id, input.title, cn, inv_type, desc, target_email, target_name, target_org, working_dir, now.to_rfc3339(), owner_id],
+        "INSERT INTO cases (id,title,case_number,investigation_type,description,status,target_email,target_name,target_organization,working_dir,examiner_name,examiner_badge,examiner_agency,created_at,updated_at,owner_id)
+         VALUES (?1,?2,?3,?4,?5,'open',?6,?7,?8,?9,?10,?11,?12,?13,?13,?14)",
+        rusqlite::params![id, input.title, cn, inv_type, desc, target_email, target_name, target_org, working_dir, examiner_name, examiner_badge, examiner_agency, now.to_rfc3339(), owner_id],
     ).map_err(|e| e.to_string())?;
 
     let custody_id = generate_id();
     let _ = db.conn.execute(
         "INSERT INTO chain_of_custody (id, case_id, evidence_id, action, performed_by, timestamp, notes)
-         VALUES (?1, ?2, NULL, 'case_created', 'Examiner', ?3, ?4)",
-        rusqlite::params![custody_id, id, now.to_rfc3339(), format!("Case '{}' created with working directory '{}'", input.title, working_dir)],
+         VALUES (?1, ?2, NULL, 'case_created', ?3, ?4, ?5)",
+        rusqlite::params![custody_id, id, actor, now.to_rfc3339(), format!("Case '{}' created by {} with working directory '{}'", input.title, actor, working_dir)],
     );
 
     crate::audit_logger::log_forensic_event(
         &id,
         "CASE_LIFECYCLE",
         "CASE_CREATED",
-        "Examiner",
+        &actor,
         None,
         None,
         &format!("Created forensic case \"{}\" [ID: {}] Case Number: {}", input.title, id, cn)
@@ -72,6 +76,9 @@ pub async fn case_create(state: State<'_, AppState>, input: CaseCreateInput) -> 
         target_organization: input.target_organization,
         investigation_type: inv_type,
         working_dir: Some(working_dir),
+        examiner_name,
+        examiner_badge,
+        examiner_agency,
         created_at: now,
         updated_at: now,
     })
@@ -80,7 +87,7 @@ pub async fn case_create(state: State<'_, AppState>, input: CaseCreateInput) -> 
 #[tauri::command]
 pub async fn case_list(state: State<'_, AppState>) -> Result<Vec<Case>, String> {
     let db = state.db.lock().await;
-    let mut stmt = db.conn.prepare("SELECT id,title,case_number,description,status,target_email,target_name,target_organization,investigation_type,working_dir,created_at,updated_at,owner_id FROM cases ORDER BY created_at DESC").map_err(|e| e.to_string())?;
+    let mut stmt = db.conn.prepare("SELECT id,title,case_number,description,status,target_email,target_name,target_organization,investigation_type,working_dir,examiner_name,examiner_badge,examiner_agency,created_at,updated_at,owner_id FROM cases ORDER BY created_at DESC").map_err(|e| e.to_string())?;
     let cases = stmt.query_map([], |row| {
         Ok(Case {
             id: row.get(0)?, 
@@ -93,9 +100,12 @@ pub async fn case_list(state: State<'_, AppState>) -> Result<Vec<Case>, String> 
             target_organization: row.get(7)?,
             investigation_type: row.get(8)?,
             working_dir: row.get(9)?,
-            created_at: parse_dt(row.get::<_,String>(10)?.as_str()),
-            updated_at: parse_dt(row.get::<_,String>(11)?.as_str()),
-            owner_id: row.get::<_, Option<String>>(12)?.unwrap_or_else(|| "admin".to_string()),
+            examiner_name: row.get(10)?,
+            examiner_badge: row.get(11)?,
+            examiner_agency: row.get(12)?,
+            created_at: parse_dt(row.get::<_,String>(13)?.as_str()),
+            updated_at: parse_dt(row.get::<_,String>(14)?.as_str()),
+            owner_id: row.get::<_, Option<String>>(15)?.unwrap_or_else(|| "admin".to_string()),
         })
     }).map_err(|e| e.to_string())?.collect::<Result<Vec<_>,_>>().map_err(|e| e.to_string())?;
     Ok(cases)
@@ -105,7 +115,7 @@ pub async fn case_list(state: State<'_, AppState>) -> Result<Vec<Case>, String> 
 pub async fn case_get(state: State<'_, AppState>, input: EmptyInput) -> Result<Option<Case>, String> {
     let db = state.db.lock().await;
     let r = db.conn.query_row(
-        "SELECT id,title,case_number,description,status,target_email,target_name,target_organization,investigation_type,working_dir,created_at,updated_at,owner_id FROM cases WHERE id=?1",
+        "SELECT id,title,case_number,description,status,target_email,target_name,target_organization,investigation_type,working_dir,examiner_name,examiner_badge,examiner_agency,created_at,updated_at,owner_id FROM cases WHERE id=?1",
         [&input.case_id],
         |row| Ok(Case { 
             id: row.get(0)?, 
@@ -118,9 +128,12 @@ pub async fn case_get(state: State<'_, AppState>, input: EmptyInput) -> Result<O
             target_organization: row.get(7)?, 
             investigation_type: row.get(8)?, 
             working_dir: row.get(9)?,
-            created_at: parse_dt(row.get::<_,String>(10)?.as_str()), 
-            updated_at: parse_dt(row.get::<_,String>(11)?.as_str()),
-            owner_id: row.get::<_, Option<String>>(12)?.unwrap_or_else(|| "admin".to_string()),
+            examiner_name: row.get(10)?,
+            examiner_badge: row.get(11)?,
+            examiner_agency: row.get(12)?,
+            created_at: parse_dt(row.get::<_,String>(13)?.as_str()), 
+            updated_at: parse_dt(row.get::<_,String>(14)?.as_str()),
+            owner_id: row.get::<_, Option<String>>(15)?.unwrap_or_else(|| "admin".to_string()),
         })
     );
     match r {
@@ -148,8 +161,11 @@ pub async fn case_update(state: State<'_, AppState>, input: CaseUpdateInput) -> 
             target_name = COALESCE(?5, target_name),
             target_organization = COALESCE(?6, target_organization),
             owner_id = COALESCE(?7, owner_id),
-            updated_at = ?8
-         WHERE id = ?9",
+            examiner_name = COALESCE(?8, examiner_name),
+            examiner_badge = COALESCE(?9, examiner_badge),
+            examiner_agency = COALESCE(?10, examiner_agency),
+            updated_at = ?11
+         WHERE id = ?12",
         rusqlite::params![
             title,
             input.description,
@@ -158,6 +174,9 @@ pub async fn case_update(state: State<'_, AppState>, input: CaseUpdateInput) -> 
             input.target_name,
             input.target_organization,
             input.owner_id,
+            input.examiner_name,
+            input.examiner_badge,
+            input.examiner_agency,
             now,
             input.case_id
         ],

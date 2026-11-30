@@ -134,7 +134,7 @@ pub async fn pop3_fetch_emails(
     let ev_filename = format!("POP3 Live Acquisition ({})", username);
 
     let evidence_id = {
-        let mut db = state.db.lock().await;
+        let db = state.db.lock().await;
 
         let existing_id: Option<String> = db.conn.query_row(
             "SELECT id FROM evidence_items WHERE case_id = ?1 AND (filename = ?2 OR original_path LIKE ?3) ORDER BY created_at ASC LIMIT 1",
@@ -202,7 +202,7 @@ pub async fn pop3_fetch_emails(
                     let item_now = Utc::now().to_rfc3339();
 
                     {
-                        let mut db = db_mutex.blocking_lock();
+                        let db = db_mutex.blocking_lock();
 
                         let existing_email_id: Option<String> = if !parsed.message_id.trim().is_empty() {
                             db.conn.query_row(

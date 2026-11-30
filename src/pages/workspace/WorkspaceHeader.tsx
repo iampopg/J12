@@ -1,7 +1,6 @@
 import { useRef, useEffect } from "react";
 import { Case, Evidence, Dashboard, View } from "./types";
 import { J12Logo } from "../../components/J12Logo";
-import { ExaminerProfileButton } from "../../components/ExaminerProfileButton";
 import { useAcquisition } from "../../context/AcquisitionContext";
 
 interface Props {
@@ -18,6 +17,7 @@ interface Props {
   onBack: () => void;
   hasDone: boolean;
   caseId: string;
+  onOpenAbout?: () => void;
 }
 
 export function WorkspaceHeader({
@@ -32,8 +32,9 @@ export function WorkspaceHeader({
   setView,
   setFolderFilter,
   onBack,
-  hasDone,
+  hasDone: _hasDone,
   caseId,
+  onOpenAbout,
 }: Props) {
   const {
     isAcquiring,
@@ -63,33 +64,81 @@ export function WorkspaceHeader({
 
   return (
     <>
-      <header className="topbar">
-        <div className="row gap-4">
-          <button className="btn btn-ghost btn-sm" onClick={onBack}>← Back to Cases</button>
-          <div className="brand" style={{ cursor: "pointer" }} onClick={() => setView("dashboard")} title="Return to Case Dashboard">
-            <J12Logo size={30} />
-            <div>
-              <div className="brand-title">{caseData?.title || "Case"}</div>
-              <div className="brand-sub">{caseData?.case_number ? `Case #${caseData.case_number}` : "Investigation"}</div>
+      <header className="topbar" style={{ gap: 12 }}>
+        {/* Left: Case Switcher & Active Case Identity */}
+        <div className="row gap-3" style={{ alignItems: "center", minWidth: 0 }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onBack}
+            title="Switch investigation or create a new case"
+            style={{ fontSize: 12, padding: "5px 10px", flexShrink: 0 }}
+          >
+            ⇄ Cases
+          </button>
+          <div
+            className="brand"
+            style={{ cursor: "pointer", minWidth: 0 }}
+            onClick={() => setView("dashboard")}
+            title="Go to Case Dashboard (⌘1)"
+          >
+            <J12Logo size={28} />
+            <div style={{ minWidth: 0 }}>
+              <div
+                className="brand-title"
+                style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
+                {caseData?.title || "Case"}
+              </div>
+              <div className="brand-sub">
+                {caseData?.case_number ? `#${caseData.case_number}` : "Active Case"}
+              </div>
             </div>
           </div>
         </div>
-        <div className="row gap-3" style={{ alignItems: "center" }}>
-          {caseData?.target_email && !activeEvidenceId && (
-            <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: 10, color: "var(--text-3)", letterSpacing: "0.05em" }}>CASE TARGET</div>
-              <div style={{ fontSize: 12, color: "var(--accent)", fontFamily: "var(--mono)" }}>{caseData.target_email}</div>
-            </div>
-          )}
-          {activeEvidenceObj && (
-            <div style={{ textAlign: "right" }}>
-              <div style={{ fontSize: 10, color: "var(--text-3)", letterSpacing: "0.05em" }}>EVIDENCE SCOPE</div>
-              <div style={{ fontSize: 12, color: "var(--accent)", fontFamily: "var(--mono)", maxWidth: 190, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {activeEvidenceObj.filename}
-              </div>
-            </div>
-          )}
 
+        {/* Center: Prominent Spotlight Advanced Search Bar */}
+        <button
+          type="button"
+          onClick={() => setView("search")}
+          title="Open Forensic Full-Text & Playbook Search (Ctrl/⌘ + K)"
+          style={{
+            flex: "0 1 420px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            padding: "6px 12px",
+            borderRadius: "var(--r-sm)",
+            background: view === "search" ? "rgba(37, 99, 235, 0.18)" : "rgba(15, 23, 42, 0.78)",
+            border: view === "search" ? "1px solid rgba(59, 130, 246, 0.65)" : "1px solid rgba(148, 163, 184, 0.2)",
+            color: view === "search" ? "#f8fafc" : "var(--text-2)",
+            fontSize: 12,
+            cursor: "pointer",
+            transition: "all 0.15s ease",
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+            <span style={{ fontSize: 13 }}>🔍</span>
+            <span>Advanced Search — keywords, BEC lures, risk:high...</span>
+          </span>
+          <span
+            className="mono"
+            style={{
+              fontSize: 10,
+              padding: "1px 6px",
+              borderRadius: 4,
+              background: "rgba(148, 163, 184, 0.15)",
+              color: "var(--text-1)",
+              flexShrink: 0,
+            }}
+          >
+            ⌘K
+          </span>
+        </button>
+
+        {/* Right: Clean Scope Filter, Case Investigator & About */}
+        <div className="row gap-2" style={{ alignItems: "center", flexShrink: 0 }}>
           {/* Evidence Source Switcher Dropdown */}
           {evidence.length > 0 && (
             <div ref={evidenceDropdownRef} style={{ position: "relative" }}>
@@ -239,21 +288,30 @@ export function WorkspaceHeader({
             </div>
           )}
 
-          {hasDone && (
-            <span className="badge badge-green" style={{ fontSize: 11 }}>
-              ● {dashboard?.email_count?.toLocaleString() || 0} emails
-            </span>
-          )}
-
           <button
-            className={`btn ${view === "evidence" ? "btn-primary" : "btn-ghost"} btn-sm`}
-            onClick={() => setView("evidence")}
-            style={{ fontSize: 12 }}
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setView("case_manage")}
+            title="Case Investigator & Settings — click to edit assigned investigator"
+            style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}
           >
-            📥 Ingest Hub
+            <span>👤</span>
+            <span style={{ maxWidth: 135, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {caseData?.examiner_name || "Investigator"}
+            </span>
           </button>
 
-          <ExaminerProfileButton />
+          {onOpenAbout && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onOpenAbout}
+              title="About J12 Forensic Suite, Version & GitHub Contribution"
+              style={{ fontSize: 12, padding: "5px 10px" }}
+            >
+              ⓘ About
+            </button>
+          )}
         </div>
       </header>
 

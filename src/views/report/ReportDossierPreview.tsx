@@ -1,9 +1,12 @@
+import React from "react";
 import { ReportData, Exhibit, cleanDisplayName } from "./types";
-import { ReportCertificationCard } from "./ReportCertificationCard";
+import { ReportCoverSheet, ReportPageSheet } from "./ReportPageFrame";
+import { buildLedgerAndCustodyPages } from "./ReportLedgerPages";
 
 interface Props {
   reportData: ReportData | null;
   caseData: any;
+  scopeLabel: string;
   enabledSections: Set<string>;
   exhibits: Exhibit[];
 }
@@ -11,471 +14,368 @@ interface Props {
 export function ReportDossierPreview({
   reportData,
   caseData,
+  scopeLabel,
   enabledSections,
   exhibits,
 }: Props) {
-  return (
-    <div
-      className="card"
-      style={{
-        background: "var(--bg-1)",
-        padding: "44px 50px",
-        borderRadius: "var(--r-md)",
-        border: "1px solid var(--border)",
-        maxWidth: 1020,
-        margin: "0 auto",
-        color: "var(--text-0)",
-      }}
-    >
-      {/* COVER PAGE BANNER */}
-      <div
-        style={{
-          textAlign: "center",
-          borderBottom: "3px double var(--border)",
-          paddingBottom: 28,
-          marginBottom: 32,
-        }}
-      >
-        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.15em", color: "var(--accent)", textTransform: "uppercase", marginBottom: 6 }}>
-          DIGITAL FORENSICS &amp; eDISCOVERY EXAMINATION REPORT
-        </div>
-        <h1 style={{ fontSize: 28, fontWeight: 900, margin: "8px 0 6px", color: "var(--text-0)" }}>
-          {reportData?.case_info?.title || caseData?.title || "Email Investigation"}
-        </h1>
-        <div style={{ fontSize: 13, color: "var(--text-2)", marginBottom: 12 }}>
-          Case File Reference: <strong>#{reportData?.case_info?.case_number || caseData?.case_number || "J12-001"}</strong>
-        </div>
-        <div style={{ fontSize: 11, color: "var(--text-3)", display: "flex", justifyContent: "center", gap: 20 }}>
-          <span>Generated: {new Date().toUTCString()}</span>
-          <span>Classification: <strong>CONFIDENTIAL / LAW ENFORCEMENT &amp; LEGAL PRIVILEGED</strong></span>
-        </div>
-      </div>
+  const info = reportData?.case_info || caseData || {};
+  const caseNumber = info.case_number || "J12-001";
+  const caseTitle = info.title || "Forensic Email Investigation";
+  const stats = reportData?.email_stats || {};
 
-      {/* 1. Case & Investigation Information */}
-      {enabledSections.has("case_info") && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            1. Case Overview &amp; Subject Identification
-          </h3>
-          <table style={{ width: "100%", fontSize: 12, marginBottom: 8 }}>
-            <tbody>
-              <tr>
-                <td style={{ width: 180, fontWeight: 600, background: "var(--bg-3)" }}>Case Title</td>
-                <td>{reportData?.case_info?.title}</td>
-                <td style={{ width: 180, fontWeight: 600, background: "var(--bg-3)" }}>Case Number</td>
-                <td>{reportData?.case_info?.case_number || "—"}</td>
-              </tr>
-              <tr>
-                <td style={{ fontWeight: 600, background: "var(--bg-3)" }}>Target Subject</td>
-                <td><strong>{reportData?.case_info?.target_name || "—"}</strong></td>
-                <td style={{ fontWeight: 600, background: "var(--bg-3)" }}>Target Email Address</td>
-                <td><code>{reportData?.case_info?.target_email || "—"}</code></td>
-              </tr>
-              <tr>
-                <td style={{ fontWeight: 600, background: "var(--bg-3)" }}>Organization / Entity</td>
-                <td>{reportData?.case_info?.target_organization || "—"}</td>
-                <td style={{ fontWeight: 600, background: "var(--bg-3)" }}>Investigation Status</td>
-                <td><span className="badge badge-green">{reportData?.case_info?.status || "ACTIVE"}</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
+  const sources = reportData?.evidence_inventory || [];
+  const folders = reportData?.folder_breakdown || [];
+  const findings = reportData?.findings || [];
+  const artifacts = reportData?.artifacts || [];
+  const entities = reportData?.entities || [];
+  const attachments = reportData?.attachments_manifest || [];
+  const ledger = reportData?.key_messages_ledger || [];
+  const tagged = reportData?.tagged_emails || [];
+  const notes = reportData?.case_notes || [];
+  const custody = reportData?.custody_chain || [];
 
-      {/* 2. Evidence Sources & Provenance */}
-      {enabledSections.has("sources") && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            2. Evidence Sources &amp; Cryptographic Provenance (Per Source Data)
-          </h3>
-          <p style={{ fontSize: 12, color: "var(--text-2)", marginBottom: 10 }}>
-            Inventory of physical/digital forensic mail containers acquired, verified, and parsed into the investigative database.
-          </p>
-          <table style={{ width: "100%", fontSize: 11, marginBottom: 14 }}>
-            <thead>
-              <tr>
-                <th className="th">Source Container</th>
-                <th className="th" style={{ width: 70 }}>Format</th>
-                <th className="th" style={{ width: 90 }}>Size (Bytes)</th>
-                <th className="th" style={{ width: 90 }}>Messages</th>
-                <th className="th">SHA-256 Acquisition Hash</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(reportData?.evidence_inventory || []).map((ev) => (
-                <tr key={ev.id}>
-                  <td className="td">
-                    <strong>{ev.filename}</strong>
-                    <div style={{ fontSize: 10, color: "var(--text-3)" }}>
-                      Acquisition: {new Date(ev.acquired_at).toLocaleString()}
-                    </div>
-                  </td>
-                  <td className="td">
-                    <span className="badge badge-blue">{ev.format.toUpperCase()}</span>
-                  </td>
-                  <td className="td muted">
-                    {(ev.size_bytes / (1024 * 1024)).toFixed(2)} MB ({ev.size_bytes.toLocaleString()} B)
-                  </td>
-                  <td className="td">
-                    <strong>{ev.message_count.toLocaleString()}</strong> items
-                  </td>
-                  <td className="td" style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--accent)" }}>
-                    {ev.sha256}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+  const pages: Array<{ title: string; content: React.ReactNode }> = [];
 
-      {/* 3. Executive Analytics & Volume Ledger */}
-      {enabledSections.has("exec_summary") && reportData?.email_stats && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            3. Executive Summary &amp; Mailbox Analytics
-          </h3>
+  // Page: 1. Executive Summary & Case Overview
+  if (enabledSections.has("case_info")) {
+    pages.push({
+      title: "1. Executive Summary & Investigation Overview",
+      content: (
+        <div>
+          {reportData?.executive_summary && (
+            <div
+              style={{
+                padding: "12px 16px",
+                borderRadius: "var(--r-sm)",
+                background: "rgba(37, 99, 235, 0.1)",
+                borderLeft: "4px solid #3b82f6",
+                fontSize: 12.5,
+                lineHeight: 1.6,
+                color: "var(--text-1)",
+                marginBottom: 18,
+              }}
+            >
+              {reportData.executive_summary}
+            </div>
+          )}
+
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(4, 1fr)",
-              gap: 12,
-              marginBottom: 14,
+              gridTemplateColumns: "repeat(6, 1fr)",
+              gap: 8,
+              marginBottom: 18,
             }}
           >
-            <div style={{ background: "var(--bg-3)", padding: 12, borderRadius: "var(--r-sm)", textAlign: "center" }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: "var(--accent)" }}>
-                {reportData.email_stats.total?.toLocaleString() || 0}
-              </div>
-              <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2 }}>TOTAL MESSAGES</div>
-            </div>
-
-            <div style={{ background: "var(--bg-3)", padding: 12, borderRadius: "var(--r-sm)", textAlign: "center" }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: "#3b82f6" }}>
-                {reportData.email_stats.sent?.toLocaleString() || 0}
-              </div>
-              <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2 }}>OUTBOUND / SENT</div>
-            </div>
-
-            <div style={{ background: "var(--bg-3)", padding: 12, borderRadius: "var(--r-sm)", textAlign: "center" }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: "#22c55e" }}>
-                {reportData.email_stats.inbox?.toLocaleString() || 0}
-              </div>
-              <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2 }}>INBOUND / INBOX</div>
-            </div>
-
-            <div style={{ background: "var(--bg-3)", padding: 12, borderRadius: "var(--r-sm)", textAlign: "center" }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: "#ef4444" }}>
-                {reportData.email_stats.deleted?.toLocaleString() || 0}
-              </div>
-              <div style={{ fontSize: 10, color: "var(--text-3)", marginTop: 2 }}>DELETED / RECOVERED</div>
-            </div>
-          </div>
-          <div style={{ fontSize: 11, color: "var(--text-2)" }}>
-            Temporal Range: <strong>{reportData.email_stats.date_from?.slice(0, 10) || "—"}</strong> to <strong>{reportData.email_stats.date_to?.slice(0, 10) || "—"}</strong>
-          </div>
-        </div>
-      )}
-
-      {/* 4. Mailbox Structure & Folder Hierarchy Breakdown */}
-      {enabledSections.has("folders") && (reportData?.folder_breakdown || []).length > 0 && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            4. Mailbox Folder Structure &amp; Item Tally
-          </h3>
-          <table style={{ width: "100%", fontSize: 11, marginBottom: 10 }}>
-            <thead>
-              <tr>
-                <th className="th">Folder Name</th>
-                <th className="th" style={{ width: 120 }}>Category</th>
-                <th className="th" style={{ width: 90 }}>Item Count</th>
-                <th className="th" style={{ width: 110 }}>Earliest Date</th>
-                <th className="th" style={{ width: 110 }}>Latest Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(reportData?.folder_breakdown || []).map((f: any, i: number) => (
-                <tr key={i}>
-                  <td className="td"><strong>{f.folder_name}</strong></td>
-                  <td className="td">
-                    <span className={`badge ${f.folder_category === "sent" ? "badge-blue" : f.folder_category === "soft_deleted" ? "badge-red" : "badge-green"}`}>
-                      {f.folder_category}
-                    </span>
-                  </td>
-                  <td className="td"><strong>{f.count.toLocaleString()}</strong></td>
-                  <td className="td muted">{f.date_from ? f.date_from.slice(0, 10) : "—"}</td>
-                  <td className="td muted">{f.date_to ? f.date_to.slice(0, 10) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* 5. Forensic Findings Matrix */}
-      {enabledSections.has("findings") && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            5. Forensic Security Violations &amp; Risk Matrix
-          </h3>
-          {(reportData?.findings || []).length === 0 ? (
-            <div className="muted text-sm">No security violations or tampering findings flagged.</div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {reportData?.findings.map((f: any) => (
-                <div
-                  key={f.id}
-                  style={{
-                    padding: 14,
-                    background: "var(--bg-3)",
-                    borderRadius: "var(--r-sm)",
-                    borderLeft:
-                      f.severity === "critical"
-                        ? "4px solid #ef4444"
-                        : f.severity === "high"
-                        ? "4px solid #f97316"
-                        : "4px solid #eab308",
-                  }}
-                >
-                  <div className="row between mb-2">
-                    <strong style={{ fontSize: 14, color: "var(--text-0)" }}>
-                      {f.title}
-                    </strong>
-                    <div className="row gap-2">
-                      <span
-                        className={`badge ${
-                          f.severity === "critical"
-                            ? "badge-red"
-                            : f.severity === "high"
-                            ? "badge-orange"
-                            : "badge-yellow"
-                        }`}
-                        style={{ fontSize: 9 }}
-                      >
-                        {f.severity.toUpperCase()}
-                      </span>
-                      <span className="badge badge-blue" style={{ fontSize: 9 }}>
-                        TYPE: {f.type}
-                      </span>
-                      <span className="badge badge-green" style={{ fontSize: 9 }}>
-                        STATUS: {f.status}
-                      </span>
-                    </div>
-                  </div>
-                  <p style={{ fontSize: 12, color: "var(--text-2)", margin: 0, lineHeight: 1.5 }}>
-                    {f.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 6. Key Subject Dossier & Entity Matrix */}
-      {enabledSections.has("target_dossier") && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            6. Subject Dossier &amp; Top Correspondents Network (Top 30 Entities)
-          </h3>
-          {reportData?.target_profile ? (
-            <div style={{ background: "var(--bg-3)", padding: 14, borderRadius: "var(--r-sm)", marginBottom: 14 }}>
-              <div className="row between mb-2">
-                <strong style={{ fontSize: 14, color: "var(--text-0)" }}>
-                  {cleanDisplayName(reportData.target_profile.display_name) || reportData.target_profile.email}
-                </strong>
-                <span className="badge badge-orange">CASE TARGET</span>
-              </div>
-              <div style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 6 }}>
-                Primary Email: <code style={{ color: "var(--accent)" }}>{reportData.target_profile.email}</code>
-              </div>
-              {reportData.target_profile.aliases && (
-                <div style={{ fontSize: 11, color: "var(--text-3)", marginBottom: 8 }}>
-                  Discovered Aliases &amp; Exchange DNs: {reportData.target_profile.aliases}
-                </div>
-              )}
-              <div className="row gap-4" style={{ fontSize: 12 }}>
-                <div>Sent: <strong>{reportData.target_profile.sent}</strong></div>
-                <div>Received: <strong>{reportData.target_profile.received}</strong></div>
-                <div>Total Involvement: <strong>{reportData.target_profile.sent + reportData.target_profile.received}</strong></div>
-              </div>
-            </div>
-          ) : null}
-
-          <table style={{ width: "100%", fontSize: 11 }}>
-            <thead>
-              <tr>
-                <th className="th">Entity Name</th>
-                <th className="th">Email / Address</th>
-                <th className="th" style={{ width: 80 }}>Sent</th>
-                <th className="th" style={{ width: 90 }}>Received</th>
-                <th className="th" style={{ width: 80 }}>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(reportData?.entities || []).slice(0, 30).map((e: any, i: number) => (
-                <tr key={i}>
-                  <td className="td">
-                    <strong>{cleanDisplayName(e.display_name) || e.email.split("@")[0]}</strong>
-                  </td>
-                  <td className="td" style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--text-2)" }}>
-                    {e.email}
-                  </td>
-                  <td className="td" style={{ color: "#3b82f6" }}>{e.sent}</td>
-                  <td className="td" style={{ color: "#22c55e" }}>{e.received}</td>
-                  <td className="td"><strong>{e.sent + e.received}</strong></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* 7. Key Messages Ledger */}
-      {enabledSections.has("key_ledger") && (reportData?.key_messages_ledger || []).length > 0 && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            7. Evidentiary &amp; Flagged Messages Ledger (Top Suspicious / Deleted Items)
-          </h3>
-          <table style={{ width: "100%", fontSize: 10 }}>
-            <thead>
-              <tr>
-                <th className="th" style={{ width: 140 }}>Sender</th>
-                <th className="th">Subject</th>
-                <th className="th" style={{ width: 80 }}>Date</th>
-                <th className="th" style={{ width: 70 }}>Category</th>
-                <th className="th" style={{ width: 45 }}>Risk</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(reportData?.key_messages_ledger || []).slice(0, 50).map((em: any) => (
-                <tr key={em.id}>
-                  <td className="td" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {cleanDisplayName(em.from_display) || em.from_addr}
-                  </td>
-                  <td className="td">
-                    <strong>{em.subject || "(no subject)"}</strong>
-                    {em.deleted_recovered && (
-                      <span className="badge badge-red" style={{ fontSize: 8, marginLeft: 6 }}>
-                        DELETED
-                      </span>
-                    )}
-                  </td>
-                  <td className="td muted">{em.date_sent_utc ? em.date_sent_utc.slice(0, 10) : "—"}</td>
-                  <td className="td muted">{em.folder_category}</td>
-                  <td className="td">
-                    <span className={`badge ${em.risk_score >= 50 ? "badge-red" : em.risk_score >= 25 ? "badge-orange" : "badge-green"}`} style={{ fontSize: 8 }}>
-                      {em.risk_score}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* 8. Attachments Manifest */}
-      {enabledSections.has("attachments") && (reportData?.attachments_manifest || []).length > 0 && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            8. Extracted Attachments &amp; File Artifacts Manifest
-          </h3>
-          <table style={{ width: "100%", fontSize: 11 }}>
-            <thead>
-              <tr>
-                <th className="th">Filename</th>
-                <th className="th" style={{ width: 90 }}>Type</th>
-                <th className="th" style={{ width: 80 }}>Size</th>
-                <th className="th">Parent Email Subject</th>
-                <th className="th">SHA-256 Hash</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(reportData?.attachments_manifest || []).slice(0, 30).map((att: any, i: number) => (
-                <tr key={i}>
-                  <td className="td"><strong>{att.filename}</strong></td>
-                  <td className="td muted">{att.file_type || "Binary"}</td>
-                  <td className="td muted">{(att.size_bytes / 1024).toFixed(1)} KB</td>
-                  <td className="td" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 160 }}>
-                    {att.email_subject || "—"}
-                  </td>
-                  <td className="td" style={{ fontFamily: "var(--mono)", fontSize: 9, color: "var(--accent)" }}>
-                    {att.sha256 ? `${att.sha256.slice(0, 24)}...` : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* 9. Marked Exhibits */}
-      {enabledSections.has("exhibits") && exhibits.length > 0 && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            9. Formal Evidentiary Exhibits &amp; Court Appendices
-          </h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {exhibits.map((ex) => (
+            {[
+              ["Total Messages", stats.total || 0, "#3b82f6"],
+              ["Inbox", stats.inbox || 0, "#10b981"],
+              ["Sent", stats.sent || 0, "#38bdf8"],
+              ["Deleted / Carved", stats.deleted || 0, "#f43f5e"],
+              ["High-Risk", stats.high_risk || 0, "#ef4444"],
+              ["Attachments", stats.total_attachments || 0, "#a855f7"],
+            ].map(([lbl, val, col]) => (
               <div
-                key={ex.id}
+                key={String(lbl)}
                 style={{
-                  padding: 14,
-                  background: "var(--bg-3)",
-                  borderRadius: "var(--r-sm)",
+                  background: "var(--bg-2)",
                   border: "1px solid var(--border)",
+                  borderRadius: "var(--r-xs)",
+                  padding: "10px 8px",
+                  textAlign: "center",
                 }}
               >
-                <div className="row between mb-2">
-                  <strong style={{ fontSize: 14, color: "var(--accent)" }}>
-                    {ex.exhibit_number}: {ex.subject}
-                  </strong>
-                  <span className="muted text-sm">{ex.date_sent}</span>
+                <div className="mono" style={{ fontSize: 18, fontWeight: 800, color: String(col) }}>
+                  {Number(val).toLocaleString()}
                 </div>
-                <div style={{ fontSize: 11, color: "var(--text-2)", marginBottom: 4 }}>
-                  From: <strong>{ex.from_display || ex.from_addr}</strong>
-                </div>
-                <div style={{ fontSize: 10, color: "var(--text-3)" }}>
-                  Investigator Annotation: {ex.notes}
+                <div style={{ fontSize: 9.5, fontWeight: 700, color: "var(--text-3)", textTransform: "uppercase" }}>
+                  {lbl}
                 </div>
               </div>
             ))}
           </div>
-        </div>
-      )}
 
-      {/* 10. Chain of Custody */}
-      {enabledSections.has("custody") && (
-        <div style={{ marginBottom: 32 }}>
-          <h3 style={{ fontSize: 15, fontWeight: 700, borderBottom: "1px solid var(--border)", paddingBottom: 6, marginBottom: 12, color: "var(--accent)" }}>
-            10. Cryptographic Chain of Custody &amp; Verification Log
-          </h3>
-          <table style={{ width: "100%", fontSize: 11 }}>
-            <thead>
-              <tr>
-                <th className="th" style={{ width: 140 }}>Timestamp</th>
-                <th className="th" style={{ width: 120 }}>Action</th>
-                <th className="th" style={{ width: 100 }}>Examiner</th>
-                <th className="th">Forensic Verification Details</th>
-              </tr>
-            </thead>
+          <h4 style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", color: "var(--text-2)", marginBottom: 8 }}>
+            Case &amp; Subject Identification Matrix
+          </h4>
+          <table style={{ width: "100%", fontSize: 12 }}>
             <tbody>
-              {(reportData?.custody_chain || []).map((c: any, i: number) => (
-                <tr key={i}>
-                  <td className="td muted">{new Date(c.timestamp).toLocaleString()}</td>
-                  <td className="td"><strong>{c.action}</strong></td>
-                  <td className="td">{c.actor}</td>
-                  <td className="td">{c.detail || "Verifiable acquisition integrity check"}</td>
-                </tr>
-              ))}
+              <tr>
+                <td className="td" style={{ width: 170, fontWeight: 700, background: "var(--bg-2)" }}>Case Title</td>
+                <td className="td">{caseTitle}</td>
+                <td className="td" style={{ width: 170, fontWeight: 700, background: "var(--bg-2)" }}>Case Number</td>
+                <td className="td mono">#{caseNumber}</td>
+              </tr>
+              <tr>
+                <td className="td" style={{ fontWeight: 700, background: "var(--bg-2)" }}>Investigator</td>
+                <td className="td">
+                  <strong>{info.examiner_name || "Assigned Investigator"}</strong>{" "}
+                  {info.examiner_badge && <span className="mono muted">({info.examiner_badge})</span>}
+                </td>
+                <td className="td" style={{ fontWeight: 700, background: "var(--bg-2)" }}>Unit / Agency</td>
+                <td className="td">{info.examiner_agency || "Digital Forensics Unit"}</td>
+              </tr>
+              <tr>
+                <td className="td" style={{ fontWeight: 700, background: "var(--bg-2)" }}>Target Subject</td>
+                <td className="td"><strong>{info.target_name || "—"}</strong></td>
+                <td className="td" style={{ fontWeight: 700, background: "var(--bg-2)" }}>Target Email</td>
+                <td className="td mono" style={{ color: "#93c5fd" }}>{info.target_email || "—"}</td>
+              </tr>
+              <tr>
+                <td className="td" style={{ fontWeight: 700, background: "var(--bg-2)" }}>Organization</td>
+                <td className="td">{info.target_organization || "—"}</td>
+                <td className="td" style={{ fontWeight: 700, background: "var(--bg-2)" }}>Temporal Span</td>
+                <td className="td mono">
+                  {stats.date_from?.slice(0, 10) || "—"} &rarr; {stats.date_to?.slice(0, 10) || "—"}
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
-      )}
+      ),
+    });
+  }
 
-      {/* 11. Examiner Certification */}
-      {enabledSections.has("certification") && <ReportCertificationCard />}
+  // Page: 2. Evidence Sources & Folder Structure
+  if (enabledSections.has("sources")) {
+    pages.push({
+      title: "2. Evidence Sources & Mailbox Folder Structure",
+      content: (
+        <div>
+          <h4 style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", color: "var(--text-2)", marginBottom: 8 }}>
+            Cryptographically Sealed Evidence Containers ({sources.length})
+          </h4>
+          <table style={{ width: "100%", fontSize: 11.5, marginBottom: 22 }}>
+            <thead>
+              <tr>
+                <th className="th">Container Filename</th>
+                <th className="th" style={{ width: 75 }}>Format</th>
+                <th className="th" style={{ width: 100 }}>Size</th>
+                <th className="th" style={{ width: 90 }}>Messages</th>
+                <th className="th">SHA-256 Hash</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sources.length === 0 ? (
+                <tr><td className="td muted" colSpan={5}>No evidence containers ingested yet.</td></tr>
+              ) : (
+                sources.map((ev: any) => (
+                  <tr key={ev.id}>
+                    <td className="td">
+                      <strong>{ev.filename}</strong>
+                      <div className="muted" style={{ fontSize: 10 }}>
+                        Acquired: {ev.acquired_at ? new Date(ev.acquired_at).toLocaleString() : "—"}
+                      </div>
+                    </td>
+                    <td className="td"><span className="badge badge-blue">{(ev.format || "").toUpperCase()}</span></td>
+                    <td className="td mono muted">{((ev.size_bytes || 0) / (1024 * 1024)).toFixed(2)} MB</td>
+                    <td className="td mono"><strong>{(ev.message_count || 0).toLocaleString()}</strong></td>
+                    <td className="td mono" style={{ fontSize: 10, color: "#93c5fd", wordBreak: "break-all" }}>{ev.sha256}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+
+          <h4 style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", color: "var(--text-2)", marginBottom: 8 }}>
+            Mailbox Folder Hierarchy &amp; Date Spans ({folders.length})
+          </h4>
+          <table style={{ width: "100%", fontSize: 11.5 }}>
+            <thead>
+              <tr>
+                <th className="th">Folder Name</th>
+                <th className="th" style={{ width: 115 }}>Taxonomy</th>
+                <th className="th" style={{ width: 90 }}>Items</th>
+                <th className="th" style={{ width: 120 }}>Earliest UTC</th>
+                <th className="th" style={{ width: 120 }}>Latest UTC</th>
+              </tr>
+            </thead>
+            <tbody>
+              {folders.length === 0 ? (
+                <tr><td className="td muted" colSpan={5}>No folders indexed.</td></tr>
+              ) : (
+                folders.map((f: any, i: number) => (
+                  <tr key={i}>
+                    <td className="td"><strong>{f.folder_name}</strong></td>
+                    <td className="td"><span className="badge">{f.folder_category}</span></td>
+                    <td className="td mono">{(f.count || 0).toLocaleString()}</td>
+                    <td className="td mono muted">{f.date_from?.slice(0, 10) || "—"}</td>
+                    <td className="td mono muted">{f.date_to?.slice(0, 10) || "—"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ),
+    });
+  }
+
+  // Page: 3. Security Findings, BEC & Spoofing Matrix
+  if (enabledSections.has("findings")) {
+    pages.push({
+      title: `3. Security Findings, BEC & Spoofing Matrix (${findings.length})`,
+      content: (
+        <table style={{ width: "100%", fontSize: 11.5 }}>
+          <thead>
+            <tr>
+              <th className="th" style={{ width: 90 }}>Severity</th>
+              <th className="th" style={{ width: 120 }}>Category</th>
+              <th className="th">Finding &amp; Forensic Evidence</th>
+              <th className="th" style={{ width: 85 }}>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {findings.length === 0 ? (
+              <tr>
+                <td className="td muted" colSpan={4}>
+                  No security violations or BEC anomalies flagged in selected scope.
+                </td>
+              </tr>
+            ) : (
+              findings.map((f: any) => (
+                <tr key={f.id}>
+                  <td className="td">
+                    <span
+                      className={`badge badge-${
+                        f.severity === "critical" ? "red" : f.severity === "high" ? "orange" : "blue"
+                      }`}
+                    >
+                      {(f.severity || "low").toUpperCase()}
+                    </span>
+                  </td>
+                  <td className="td mono" style={{ fontSize: 10.5 }}>{f.type}</td>
+                  <td className="td">
+                    <strong>{f.title}</strong>
+                    {f.description && (
+                      <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{f.description}</div>
+                    )}
+                  </td>
+                  <td className="td">{f.status || "open"}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      ),
+    });
+  }
+
+  // Page: 4. Extracted Forensic Artifacts & Entity Network
+  if (enabledSections.has("artifacts")) {
+    pages.push({
+      title: "4. Extracted Forensic Artifacts & Correspondent Network",
+      content: (
+        <div>
+          <h4 style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", color: "var(--text-2)", marginBottom: 8 }}>
+            Extracted Indicators &amp; Artifacts ({artifacts.length})
+          </h4>
+          <table style={{ width: "100%", fontSize: 11, marginBottom: 22 }}>
+            <thead>
+              <tr>
+                <th className="th" style={{ width: 105 }}>Domain</th>
+                <th className="th" style={{ width: 145 }}>Artifact Type</th>
+                <th className="th">Extracted Value</th>
+                <th className="th" style={{ width: 180 }}>Source Sender</th>
+              </tr>
+            </thead>
+            <tbody>
+              {artifacts.length === 0 ? (
+                <tr><td className="td muted" colSpan={4}>No extracted artifacts recorded yet.</td></tr>
+              ) : (
+                artifacts.slice(0, 35).map((a: any, i: number) => (
+                  <tr key={i}>
+                    <td className="td"><span className="badge">{a.domain_id}</span></td>
+                    <td className="td"><strong>{a.title}</strong></td>
+                    <td className="td mono" style={{ color: "#93c5fd", wordBreak: "break-all" }}>{a.primary_value}</td>
+                    <td className="td mono muted" style={{ fontSize: 10 }}>{a.email_from}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+
+          <h4 style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", color: "var(--text-2)", marginBottom: 8 }}>
+            Key Entities &amp; Top Correspondents ({entities.length})
+          </h4>
+          <table style={{ width: "100%", fontSize: 11.5 }}>
+            <thead>
+              <tr>
+                <th className="th">Email Address</th>
+                <th className="th">Display Name</th>
+                <th className="th" style={{ width: 85 }}>Sent</th>
+                <th className="th" style={{ width: 85 }}>Received</th>
+                <th className="th" style={{ width: 110 }}>Last Seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entities.length === 0 ? (
+                <tr><td className="td muted" colSpan={5}>No entities indexed.</td></tr>
+              ) : (
+                entities.slice(0, 25).map((en: any, i: number) => (
+                  <tr key={i}>
+                    <td className="td mono" style={{ color: "#93c5fd" }}>{en.email_address}</td>
+                    <td className="td">{cleanDisplayName(en.display_name) || "—"}</td>
+                    <td className="td mono">{en.sent_count || 0}</td>
+                    <td className="td mono">{en.received_count || 0}</td>
+                    <td className="td mono muted">{en.last_seen?.slice(0, 10) || "—"}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ),
+    });
+  }
+
+  pages.push(
+    ...buildLedgerAndCustodyPages({
+      enabledSections,
+      attachments,
+      exhibits,
+      tagged,
+      ledger,
+      notes,
+      custody,
+      caseInfo: info,
+    })
+  );
+
+  const totalPages = 1 + pages.length;
+
+  return (
+    <div>
+      {/* Page 1: Official J12 Head Cover Page */}
+      <ReportCoverSheet
+        totalPages={totalPages}
+        caseInfo={info}
+        emailStats={stats}
+        scopeLabel={scopeLabel}
+        counts={{
+          sources: sources.length,
+          findings: findings.length,
+          artifacts: artifacts.length,
+          entities: entities.length,
+          attachments: attachments.length,
+          notes: notes.length,
+        }}
+        tocTitles={pages.map((p) => p.title)}
+      />
+
+      {/* Pages 2..N: Every Page Stamped with J12 Logo Header & Footer */}
+      {pages.map((page, idx) => (
+        <ReportPageSheet
+          key={page.title}
+          pageNumber={idx + 2}
+          totalPages={totalPages}
+          caseNumber={caseNumber}
+          caseTitle={caseTitle}
+          sectionTitle={page.title}
+        >
+          {page.content}
+        </ReportPageSheet>
+      ))}
     </div>
   );
 }

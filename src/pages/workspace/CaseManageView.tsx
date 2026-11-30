@@ -18,6 +18,9 @@ export function CaseManageView({
   const [title, setTitle] = useState(caseData?.title || "");
   const [description, setDescription] = useState(caseData?.description || "");
   const [status, setStatus] = useState(caseData?.status || "open");
+  const [examinerName, setExaminerName] = useState(caseData?.examiner_name || "");
+  const [examinerBadge, setExaminerBadge] = useState(caseData?.examiner_badge || "");
+  const [examinerAgency, setExaminerAgency] = useState(caseData?.examiner_agency || "");
   const [targetName, setTargetName] = useState(caseData?.target_name || "");
   const [targetEmail, setTargetEmail] = useState(caseData?.target_email || "");
   const [targetOrg, setTargetOrg] = useState(caseData?.target_organization || "");
@@ -36,6 +39,9 @@ export function CaseManageView({
           title,
           description,
           status,
+          examiner_name: examinerName,
+          examiner_badge: examinerBadge,
+          examiner_agency: examinerAgency,
           target_name: targetName,
           target_email: targetEmail,
           target_organization: targetOrg,
@@ -113,6 +119,24 @@ export function CaseManageView({
             <option value="closed">Closed</option>
             <option value="archived">Archived</option>
           </select>
+        </div>
+      </div>
+
+      <div className="card mb-4">
+        <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 16 }}>Assigned Investigator / Examiner</h3>
+        <div className="grid-2">
+          <div className="field">
+            <label className="label">Investigator Full Name</label>
+            <input className="input" value={examinerName} onChange={(e) => setExaminerName(e.target.value)} placeholder="e.g. Alex Rivera" />
+          </div>
+          <div className="field">
+            <label className="label">Badge / Examiner ID</label>
+            <input className="input" value={examinerBadge} onChange={(e) => setExaminerBadge(e.target.value)} placeholder="e.g. DFIR-104" />
+          </div>
+        </div>
+        <div className="field" style={{ marginTop: 12 }}>
+          <label className="label">Unit / Agency / Lab</label>
+          <input className="input" value={examinerAgency} onChange={(e) => setExaminerAgency(e.target.value)} placeholder="e.g. Incident Response Team" />
         </div>
       </div>
 

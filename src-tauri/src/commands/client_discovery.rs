@@ -21,10 +21,13 @@ pub struct DiscoveredMailStore {
 
 #[tauri::command]
 pub async fn open_files_dialog() -> Result<Vec<String>, String> {
+    let filetypes = &[
+        "pst", "ost", "mbox", "mbx", "eml", "emlx", "msg", "olk15message", "olk14message", "db", "sqlite", "zip", "txt",
+    ];
     let files = rfd::AsyncFileDialog::new()
         .add_filter(
-            "Email Evidence & Archives (*.pst, *.ost, *.mbox, *.eml, *.msg, *.emlx, *.zip)",
-            &["pst", "ost", "mbox", "mbx", "eml", "emlx", "msg", "zip", "txt"],
+            "Email Evidence, Mobile DBs & Archives",
+            filetypes,
         )
         .set_title("Select One or More Email Evidence Files")
         .pick_files()
@@ -193,9 +196,26 @@ fn collect_supported_files(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     for p in paths {
         if p.is_dir() {
             collect_supported_files(&p, depth - 1, out);
-        } else if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
-            let lower = ext.to_lowercase();
-            if matches!(lower.as_str(), "eml" | "emlx" | "msg" | "mbox" | "mbx" | "pst" | "ost") {
+        } else {
+            let fname_lower = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
+            if fname_lower == "envelope index" || fname_lower == "manifest.db" {
+                out.push(p);
+                continue;
+            }
+            if let Some(ext) = p.extension().and_then(|e| e.to_str()) {
+                let lower = ext.to_lowercase();
+                if matches!(
+                    lower.as_str(),
+                    "eml" | "emlx" | "msg" | "mbox" | "mbx" | "pst" | "ost" | "olk15message" | "olk14message" | "db" | "sqlite" | "sqlite3"
+                ) {
+                    out.push(p);
+                } else if p.parent().and_then(|d| d.file_name()).and_then(|n| n.to_str()).map(|n| n == "cur" || n == "new").unwrap_or(false) {
+                    // Maildir filenames often contain `:2,S` which Path::extension treats as an extension
+                    if pst::client_formats::sniff_extensionless_mail_file(&p).is_some() {
+                        out.push(p);
+                    }
+                }
+            } else if pst::client_formats::sniff_extensionless_mail_file(&p).is_some() {
                 out.push(p);
             }
         }
@@ -245,14 +265,26 @@ pub fn parse_mail_directory(dir: &Path) -> Result<Vec<RawEmail>, String> {
 
     let mut all_emails = Vec::new();
     for fpath in files {
+        let fname_lower = fpath.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase();
         let ext = fpath.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-        let parsed = match ext.as_str() {
-            "emlx" => pst::parse_emlx(&fpath),
-            "eml" => parser::parse_eml(&fpath),
-            "msg" => pst::parse_msg(&fpath),
-            "mbox" | "mbx" => parser::parse_mbox(&fpath),
-            "pst" | "ost" => pst::PstParser::parse(&fpath),
-            _ => continue,
+        let parsed = if fname_lower == "envelope index" || fname_lower == "manifest.db" {
+            pst::parse_sqlite_mail_store(&fpath)
+        } else {
+            match ext.as_str() {
+                "emlx" => pst::parse_emlx(&fpath),
+                "eml" => parser::parse_eml(&fpath),
+                "msg" => pst::parse_msg(&fpath),
+                "mbox" | "mbx" => parser::parse_mbox(&fpath),
+                "pst" | "ost" => pst::PstParser::parse(&fpath),
+                "olk15message" | "olk14message" => pst::parse_olk_message(&fpath),
+                "db" | "sqlite" | "sqlite3" => pst::parse_sqlite_mail_store(&fpath),
+                _ => match pst::client_formats::sniff_extensionless_mail_file(&fpath) {
+                    Some("mbox") => parser::parse_mbox(&fpath),
+                    Some("eml") => parser::parse_eml(&fpath),
+                    Some("sqlite_mail") => pst::parse_sqlite_mail_store(&fpath),
+                    _ => continue,
+                },
+            }
         };
         if let Ok(mut batch) = parsed {
             let parent_folder = fpath

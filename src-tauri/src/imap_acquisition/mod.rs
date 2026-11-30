@@ -5,8 +5,8 @@ pub mod oauth;
 use serde::{Deserialize, Serialize};
 
 pub use stream::{fetch_emails_streaming, list_mailboxes};
-pub use oauth::*;
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct ImapConfig {
     pub server: String,
@@ -19,6 +19,7 @@ pub struct ImapConfig {
     pub mailbox: String,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct ImapFolderMessage {
     pub folder_name: String,
@@ -26,6 +27,7 @@ pub struct ImapFolderMessage {
     pub raw_content: String,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct ImapAcquisitionResult {
     pub total_found: u32,

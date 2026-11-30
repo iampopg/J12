@@ -1,5 +1,4 @@
 use chrono::{DateTime, Utc};
-use super::mime::decode_mime_word;
 
 pub fn clean_raw_email(s: &str) -> String {
     s.trim_matches(|c: char| c == '<' || c == '>' || c == '"' || c == '\'' || c == ',' || c == ';' || c == ' ')

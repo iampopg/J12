@@ -14,6 +14,9 @@ pub struct Case {
     pub target_organization: Option<String>,
     pub investigation_type: String,
     pub working_dir: Option<String>,
+    pub examiner_name: Option<String>,
+    pub examiner_badge: Option<String>,
+    pub examiner_agency: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -148,6 +151,9 @@ pub struct CaseCreateInput {
     pub investigation_type: Option<String>,
     pub working_dir: Option<String>,
     pub owner_id: Option<String>,
+    pub examiner_name: Option<String>,
+    pub examiner_badge: Option<String>,
+    pub examiner_agency: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -162,6 +168,9 @@ pub struct CaseUpdateInput {
     pub target_name: Option<String>,
     pub target_organization: Option<String>,
     pub owner_id: Option<String>,
+    pub examiner_name: Option<String>,
+    pub examiner_badge: Option<String>,
+    pub examiner_agency: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -240,6 +249,7 @@ pub struct CaseNoteCreateInput {
     pub pinned: Option<bool>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct CaseNoteUpdateInput {
     pub id: String,
@@ -260,6 +270,7 @@ pub struct EmailTag {
     pub created_at: String,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct EmailTagAddInput {
     pub case_id: String,
@@ -269,6 +280,7 @@ pub struct EmailTagAddInput {
     pub created_by: Option<String>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct EmailTagRemoveInput {
     pub case_id: String,

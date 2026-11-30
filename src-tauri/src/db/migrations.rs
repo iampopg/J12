@@ -11,6 +11,10 @@ pub fn run_migrations_and_triggers(conn: &Connection) {
     conn.execute("ALTER TABLE cases ADD COLUMN investigation_type TEXT DEFAULT 'general'", []).ok();
     // Migration: add working_dir column if missing
     conn.execute("ALTER TABLE cases ADD COLUMN working_dir TEXT", []).ok();
+    // Migration: per-case investigator / examiner metadata
+    conn.execute("ALTER TABLE cases ADD COLUMN examiner_name TEXT", []).ok();
+    conn.execute("ALTER TABLE cases ADD COLUMN examiner_badge TEXT", []).ok();
+    conn.execute("ALTER TABLE cases ADD COLUMN examiner_agency TEXT", []).ok();
     // Migration: add folder_name column if missing
     conn.execute("ALTER TABLE emails ADD COLUMN folder_name TEXT", []).ok();
     // Migration: add folder_category column if missing
@@ -81,6 +85,63 @@ pub fn run_migrations_and_triggers(conn: &Connection) {
     }
 
     migrate_folder_categories(conn);
+    repair_misclassified_body_attachments(conn);
+}
+
+/// Self-heal databases where `Content-Disposition: inline` email bodies (`text/plain`, `text/html`,
+/// `text/x-amp-html`, or empty MIME preambles) were previously misclassified as `attachment.bin`.
+fn repair_misclassified_body_attachments(conn: &Connection) {
+    let mut stmt = match conn.prepare(
+        "SELECT id, email_id, COALESCE(mime_type, ''), COALESCE(stored_path, '')
+         FROM attachments
+         WHERE (filename IS NULL OR filename = '' OR filename = 'attachment.bin' OR filename LIKE 'attachment_%.bin')
+           AND COALESCE(mime_type, '') IN ('text/plain', 'text/html', 'text/x-amp-html', 'text/watch-html', 'text/enriched', '')"
+    ) {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+
+    let rows: Vec<(String, String, String, String)> = match stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, String>(3)?,
+        ))
+    }) {
+        Ok(r) => r.filter_map(|r| r.ok()).collect(),
+        Err(_) => return,
+    };
+
+    if rows.is_empty() {
+        return;
+    }
+
+    for (att_id, email_id, mime_type, stored_path) in rows {
+        if !stored_path.is_empty() {
+            let p = std::path::Path::new(&stored_path);
+            if p.exists() {
+                if let Ok(bytes) = std::fs::read(p) {
+                    let content = String::from_utf8_lossy(&bytes).to_string();
+                    if !content.trim().is_empty() {
+                        if mime_type == "text/plain" || mime_type.is_empty() || mime_type == "text/enriched" {
+                            conn.execute(
+                                "UPDATE emails SET body_text = ?1 WHERE id = ?2 AND (body_text IS NULL OR TRIM(body_text) = '')",
+                                rusqlite::params![content, email_id],
+                            ).ok();
+                        } else if mime_type == "text/html" || mime_type == "text/watch-html" {
+                            conn.execute(
+                                "UPDATE emails SET body_html = ?1 WHERE id = ?2 AND (body_html IS NULL OR TRIM(body_html) = '')",
+                                rusqlite::params![content, email_id],
+                            ).ok();
+                        }
+                    }
+                }
+                let _ = std::fs::remove_file(p);
+            }
+        }
+        conn.execute("DELETE FROM attachments WHERE id = ?1", [&att_id]).ok();
+    }
 }
 
 fn migrate_folder_categories(conn: &Connection) {
